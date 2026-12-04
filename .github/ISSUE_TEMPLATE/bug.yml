@@ -1,0 +1,35 @@
+name: Bug
+description: Something built doesn't work the way it should (code, wiring, or a printed part).
+labels: [bug]
+body:
+  - type: dropdown
+    id: team
+    attributes:
+      label: Team
+      description: Which team's part is broken? The team label gets added automatically.
+      multiple: true
+      options:
+        - Firmware
+        - Electrical
+        - Mechanical
+        - Systems
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: Include Serial Monitor output, error messages, or a photo.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should have happened
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      description: Steps, the board, the commit you were on (`git log -1 --format=%h`), and the part revisions.

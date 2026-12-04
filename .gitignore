@@ -1,0 +1,32 @@
+# OS and editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Arduino and PlatformIO build output
+build/
+.pio/
+
+# Wi-Fi logins and keys for the board (see CONTRIBUTING.md)
+firmware/**/secrets.h
+
+# KiCad backups, caches, and per-user settings
+*-backups/
+_autosave-*
+*.kicad_prl
+fp-info-cache
+*.lck
+
+# CAD lock and backup files
+~$*
+*.FCStd1
+*.bak
+
+# Slicer output: G-code is tied to one printer, so commit the slicer project (.3mf) instead
+*.gcode
+*.bgcode
+
+# Python (serial logging scripts)
+__pycache__/
+.venv/

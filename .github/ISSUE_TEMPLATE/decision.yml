@@ -1,0 +1,36 @@
+name: Design decision
+description: A choice between options that the club needs to make, like servo or stepper motors.
+labels: [decision]
+body:
+  - type: dropdown
+    id: team
+    attributes:
+      label: Team
+      description: Which teams does this choice affect? The team labels get added automatically.
+      multiple: true
+      options:
+        - Firmware
+        - Electrical
+        - Mechanical
+        - Systems
+    validations:
+      required: true
+  - type: textarea
+    id: question
+    attributes:
+      label: What we need to decide
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Options
+      description: Each option with its pros, cons, and cost, if known.
+  - type: input
+    id: by
+    attributes:
+      label: Decide by
+      description: Date, and what it blocks if it's late.
+  - type: markdown
+    attributes:
+      value: Once it's decided, write it up in docs/decisions/ and link the file here before closing the issue.

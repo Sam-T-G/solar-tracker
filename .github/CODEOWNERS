@@ -1,0 +1,8 @@
+# GitHub asks these people to review any pull request that changes the matching files.
+# When team leads are picked, add a line per folder with the lead's GitHub username, e.g.:
+#   /firmware/    @username
+#   /electrical/  @username
+#   /mechanical/  @username
+#   /docs/        @username
+
+*  @Sam-T-G @pcolee

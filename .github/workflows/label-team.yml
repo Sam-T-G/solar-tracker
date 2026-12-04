@@ -1,0 +1,31 @@
+# Reads the "Team" answer from an issue form and adds the matching "team: ..." label.
+name: Label issues by team
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  issues: write
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add team labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+          BODY: ${{ github.event.issue.body }}
+        run: |
+          printf '%s\n' "$BODY" | tr -d '\r' \
+            | awk '/^### Team[[:space:]]*$/ {f=1; next} /^### / {f=0} f' \
+            | tr ',' '\n' \
+            | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' \
+            | { grep -E '^(Firmware|Electrical|Mechanical|Systems)$' || true; } \
+            | while read -r team; do
+                label="team: $(printf '%s' "$team" | tr '[:upper:]' '[:lower:]')"
+                echo "Adding label: $label"
+                gh issue edit "$ISSUE" --add-label "$label"
+              done

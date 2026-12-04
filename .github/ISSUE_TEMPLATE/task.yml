@@ -1,0 +1,33 @@
+name: Task
+description: A piece of work for one or more teams.
+body:
+  - type: dropdown
+    id: team
+    attributes:
+      label: Team
+      description: Which team does this? Pick more than one if it's shared. The team label gets added automatically.
+      multiple: true
+      options:
+        - Firmware
+        - Electrical
+        - Mechanical
+        - Systems
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What needs to happen
+      description: Name the part ID (M-001, P-003) or file if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: 'How we know it''s finished. For example: "A0 to A3 print numbers that go up under a lamp."'
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: After you create the issue, set its milestone (M1 to M4) in the right sidebar.

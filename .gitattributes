@@ -1,0 +1,27 @@
+# Store text files with LF line endings so Mac and Windows users don't fight over them
+* text=auto
+
+# CAD, print, and image files: git treats these as binary and never tries to diff or merge them.
+# If two people change the same CAD file, pick one version and redo the other change by hand.
+*.stl    binary
+*.STL    binary
+*.step   binary
+*.STEP   binary
+*.stp    binary
+*.STP    binary
+*.3mf    binary
+*.f3d    binary
+*.f3z    binary
+*.FCStd  binary
+*.sldprt binary
+*.SLDPRT binary
+*.sldasm binary
+*.SLDASM binary
+*.slddrw binary
+*.SLDDRW binary
+*.ipt    binary
+*.iam    binary
+*.pdf    binary
+*.png    binary
+*.jpg    binary
+*.jpeg   binary
