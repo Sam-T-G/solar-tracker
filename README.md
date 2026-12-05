@@ -34,6 +34,7 @@ The Systems team writes the requirements, puts the firmware, wiring, and printed
 ## How we track work
 
 - **Tasks:** each piece of work is a GitHub issue. Click New issue, pick Task, Bug, or Design decision, and choose your team. A GitHub Action (`.github/workflows/label-team.yml`) adds the matching `team:` label so each team can filter its own list.
+- **Board:** the [Solar Tracker project](https://github.com/users/Sam-T-G/projects/1) has a Todo / In Progress / Done board for each team. New issues and pull requests get added to it automatically, and closing an issue moves its card to Done. Drag your card to In Progress when you start.
 - **Milestones:** issues are grouped into M1 Requirements and design, M2 Bench prototype, M3 Full build, and M4 Field test and demo. The Milestones page shows how many issues are left in each.
 - **Progress notes:** at the end of each work session, the team writes a note in `docs/progress/<team>/YYYY-MM-DD.md`. How to write one: [docs/progress/README.md](docs/progress/README.md).
 - **Meetings:** full-club meeting notes go in `docs/meetings/YYYY-MM-DD.md`.

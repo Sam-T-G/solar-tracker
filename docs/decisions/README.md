@@ -9,10 +9,10 @@ When the club picks between options, the person who ran the discussion writes it
 
 ## Decisions to make first
 
-| Decision | Teams | File |
-|---|---|---|
-| One axis or two | Systems, Mechanical | [TBD] |
-| Servo or stepper motors | Electrical, Mechanical | [TBD] |
-| Light sensors, sun position math, or both | Firmware, Systems | [TBD] |
-| Which Arduino board | Firmware, Electrical | [TBD] |
-| Which CAD tool | Mechanical | [TBD] |
+| Decision | Teams | Issue | File |
+|---|---|---|---|
+| One axis or two | Systems, Mechanical | [#1](https://github.com/Sam-T-G/solar-tracker/issues/1) | [TBD] |
+| Servo or stepper motors | Electrical, Mechanical | [#2](https://github.com/Sam-T-G/solar-tracker/issues/2) | [TBD] |
+| Light sensors, sun position math, or both | Firmware, Systems | [#3](https://github.com/Sam-T-G/solar-tracker/issues/3) | [TBD] |
+| Which Arduino board | Firmware, Electrical | [#4](https://github.com/Sam-T-G/solar-tracker/issues/4) | [TBD] |
+| Which CAD tool | Mechanical | [#5](https://github.com/Sam-T-G/solar-tracker/issues/5) | [TBD] |

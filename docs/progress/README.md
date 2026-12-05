@@ -14,6 +14,7 @@ Photos go in `docs/progress/<team>/img/`, under 2 MB each.
 
 ## Where to see progress
 
+- **Who's working on what:** each team's board in the [Solar Tracker project](https://github.com/users/Sam-T-G/projects/1).
 - **What's left:** the Milestones page on GitHub shows open and closed issues for M1 to M4.
 - **One team's work:** filter issues by its label, like `label:"team: mechanical"`.
 - **Blocked work:** filter by the `blocked` label. Bring these to the next club meeting.
