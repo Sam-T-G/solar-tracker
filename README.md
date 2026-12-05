@@ -48,3 +48,7 @@ The Systems team writes the requirements, puts the firmware, wiring, and printed
    ```
 2. Read [CONTRIBUTING.md](CONTRIBUTING.md) for how to name branches and commits and where files go.
 3. Firmware: open `firmware/solar_tracker/solar_tracker.ino` in the Arduino IDE. Setup and the first bench test are in [firmware/README.md](firmware/README.md).
+
+## License
+
+MIT ([LICENSE](LICENSE)). Anyone can use, change, and share the code, CAD files, and docs, as long as they keep the copyright notice.
