@@ -2,6 +2,8 @@
 
 Club project: an Arduino reads light sensors and turns a solar panel toward the brightest part of the sky, on a mount built from 3D printed parts. Whether it tracks on one axis or two is still open (see [docs/requirements.md](docs/requirements.md)).
 
+**Team portal: https://sam-t-g.github.io/solar-tracker/** (members sign in with Google). Progress notes, meeting notes, requests between teams, decisions, and chat live there instead of in this repo, because the repo is public and those notes name people. Finished decisions and test results get published back into `docs/`.
+
 ## Repo layout
 
 ```
@@ -13,10 +15,10 @@ solar-tracker/
 ├── docs/
 │   ├── requirements.md       what the tracker has to do and how we test it
 │   ├── system-overview.md    how the parts connect and which team owns each connection
-│   ├── decisions/            one file per design choice, with the options and why we picked one
-│   ├── progress/             each team's dated progress notes
-│   ├── meetings/             full-club meeting notes
-│   └── testing/              test records and logged data
+│   ├── decisions/            decided design choices, published from the portal
+│   └── testing/              finished test records (published from the portal) and logged data
+├── portal/                   the page for the team portal (GitHub Pages)
+├── scripts/publish.mjs       copies decided decisions and test records from the portal into docs/
 └── .github/                  issue forms, pull request checklist, automatic checks
 ```
 
@@ -36,9 +38,12 @@ The Systems team writes the requirements, puts the firmware, wiring, and printed
 - **Tasks:** each piece of work is a GitHub issue. Click New issue, pick Task, Bug, or Design decision, and choose your team. A GitHub Action (`.github/workflows/label-team.yml`) adds the matching `team:` label so each team can filter its own list.
 - **Board:** the [Solar Tracker project](https://github.com/users/Sam-T-G/projects/1) has a Todo / In Progress / Done board for each team. New issues and pull requests get added to it automatically, and closing an issue moves its card to Done. Drag your card to In Progress when you start.
 - **Milestones:** issues are grouped into M1 Requirements and design, M2 Bench prototype, M3 Full build, and M4 Field test and demo. The Milestones page shows how many issues are left in each.
-- **Progress notes:** at the end of each work session, the team writes a note in `docs/progress/<team>/YYYY-MM-DD.md`. How to write one: [docs/progress/README.md](docs/progress/README.md).
-- **Meetings:** full-club meeting notes go in `docs/meetings/YYYY-MM-DD.md`.
-- **Decisions:** when we pick between options, like servo or stepper motors, the person who ran the discussion writes it up in `docs/decisions/` so nobody has to re-argue it later.
+- **Team status:** each team keeps a "working on" and "blocked on" line on the portal's home page, next to its open GitHub issues and latest note.
+- **Progress notes:** at the end of each work session, someone on the team writes a progress note in the portal (Notes and docs > New note). Put the numbers in: readings, print times, measured voltages.
+- **Meetings:** full-club meeting notes go in the portal as Meeting notes. Turn each action item into a GitHub issue.
+- **Requests:** when your team needs something from another team (a shaft diameter, a pin, a review), ask in the portal's Requests so it doesn't get lost in chat. Whoever takes it claims it, then resolves it with what they did and a link.
+- **Decisions:** when we pick between options, like servo or stepper motors, write a Decision in the portal: the options, what we picked, and why. Once it's marked decided, `node scripts/publish.mjs` (or Claude) commits it to `docs/decisions/` without member names, so nobody has to re-argue it later.
+- **Chat:** the portal has an Everyone channel and one channel per team. `@Name` or `@team` puts it in their inbox, and new requests, decisions, and mentions are posted in the club Discord.
 
 ## Getting started
 

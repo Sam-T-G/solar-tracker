@@ -35,4 +35,4 @@ PLA starts to soften at about 55 to 60 °C, and a dark part sitting in direct su
 1. Export the STL from the latest revision into `exports/`.
 2. Slice it and save the slicer project (`.3mf`) next to the STL.
 3. Fill in the parts table row: material, infill, supports, print time.
-4. Log the print in your team's progress note: whether it came out, what went wrong, and what you changed.
+4. Log the print in your team's progress note in the portal: whether it came out, what went wrong, and what you changed.

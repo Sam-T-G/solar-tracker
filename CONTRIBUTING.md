@@ -34,9 +34,9 @@ The pull request form asks what changed, which issue it closes (`Closes #12` clo
 - **CAD files:** commit the source file and its exports together, named `M-001-base-plate_revA.step`. Move to the next revision letter when a part changes after it has been printed. Details: [mechanical/README.md](mechanical/README.md).
 - **File size:** GitHub warns on files over 50 MB and rejects files over 100 MB. Keep each file under 25 MB, and check with the Mechanical lead before committing a bigger CAD file.
 - **Datasheets:** link them in [electrical/datasheets.md](electrical/datasheets.md) instead of committing the PDFs.
-- **Photos:** keep each under 2 MB, in the `img/` folder next to the note that uses them.
+- **Photos:** keep each under 2 MB. Put build photos in `docs/img/` and link them from the portal note or the doc that uses them.
 - **Passwords and keys:** this repo is public, so never commit passwords, API keys, or Wi-Fi logins. If the board ever needs Wi-Fi, put the login in `firmware/solar_tracker/secrets.h`, which git ignores.
 
-## Progress notes
+## Notes and decisions
 
-Each team writes a dated note after every work session. How: [docs/progress/README.md](docs/progress/README.md).
+Progress notes, meeting notes, and decisions are written in the [team portal](https://sam-t-g.github.io/solar-tracker/), not in this repo, because the repo is public and notes name people. Decided decisions and finished test records are published into `docs/` with `node scripts/publish.mjs`, which skips any doc that still has a member's name in it.

@@ -1,0 +1,33 @@
+# Publishes the portal page (portal/) to GitHub Pages: https://sam-t-g.github.io/solar-tracker/
+# The page only loads the portal app from the club relay; notes and messages are not stored here.
+name: Portal page
+
+on:
+  push:
+    branches: [main]
+    paths: ["portal/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: portal
+      - id: deployment
+        uses: actions/deploy-pages@v5

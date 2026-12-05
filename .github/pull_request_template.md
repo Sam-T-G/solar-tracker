@@ -13,4 +13,4 @@ Check the ones that apply and delete the rest.
 - [ ] Wiring: the diagram matches the pin map in `firmware/README.md`
 - [ ] BOM: new or changed parts are in `bom/bom.csv`
 - [ ] Told the other team in this PR if I changed something on their side (a pin, a hole, a voltage)
-- [ ] Wrote or updated our team's progress note
+- [ ] Posted a progress note in the portal
