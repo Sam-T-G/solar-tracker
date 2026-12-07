@@ -19,6 +19,7 @@ solar-tracker/
 │   └── testing/              finished test records (published from the portal) and logged data
 ├── portal/                   the page for the team portal (GitHub Pages)
 ├── scripts/publish.mjs       copies decided decisions and test records from the portal into docs/
+├── software/portal-relay/    the code that runs the team portal (the club relay server and the portal app)
 └── .github/                  issue forms, pull request checklist, automatic checks
 ```
 
@@ -39,11 +40,11 @@ The Systems team writes the requirements, puts the firmware, wiring, and printed
 - **Board:** the [Solar Tracker project](https://github.com/users/Sam-T-G/projects/1) has a Todo / In Progress / Done board for each team. New issues and pull requests get added to it automatically, and closing an issue moves its card to Done. Drag your card to In Progress when you start.
 - **Milestones:** issues are grouped into M1 Requirements and design, M2 Bench prototype, M3 Full build, and M4 Field test and demo. The Milestones page shows how many issues are left in each.
 - **Team status:** each team keeps a "working on" and "blocked on" line on the portal's home page, next to its open GitHub issues and latest note.
-- **Progress notes:** at the end of each work session, someone on the team writes a progress note in the portal (Notes and docs > New note). Put the numbers in: readings, print times, measured voltages.
+- **Progress notes:** at the end of each work session, someone on the team writes a progress note in the portal (Notes > Write a progress note). Attach bench photos and files to the note. Put the numbers in: readings, print times, measured voltages.
 - **Meetings:** full-club meeting notes go in the portal as Meeting notes. Turn each action item into a GitHub issue.
 - **Requests:** when your team needs something from another team (a shaft diameter, a pin, a review), ask in the portal's Requests so it doesn't get lost in chat. Whoever takes it claims it, then resolves it with what they did and a link.
 - **Decisions:** when we pick between options, like servo or stepper motors, write a Decision in the portal: the options, what we picked, and why. Once it's marked decided, `node scripts/publish.mjs` (or Claude) commits it to `docs/decisions/` without member names, so nobody has to re-argue it later.
-- **Chat:** the portal has an Everyone channel and one channel per team. `@Name` or `@team` puts it in their inbox, and new requests, decisions, and mentions are posted in the club Discord.
+- **Chat:** the portal's Chat has an Everyone channel and one channel per team. `@Name` or `@team` puts it in their inbox, and new requests, decisions, and mentions are posted in the club Discord.
 
 ## Getting started
 

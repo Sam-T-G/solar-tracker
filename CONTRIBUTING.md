@@ -34,8 +34,12 @@ The pull request form asks what changed, which issue it closes (`Closes #12` clo
 - **CAD files:** commit the source file and its exports together, named `M-001-base-plate_revA.step`. Move to the next revision letter when a part changes after it has been printed. Details: [mechanical/README.md](mechanical/README.md).
 - **File size:** GitHub warns on files over 50 MB and rejects files over 100 MB. Keep each file under 25 MB, and check with the Mechanical lead before committing a bigger CAD file.
 - **Datasheets:** link them in [electrical/datasheets.md](electrical/datasheets.md) instead of committing the PDFs.
-- **Photos:** keep each under 2 MB. Put build photos in `docs/img/` and link them from the portal note or the doc that uses them.
+- **Photos:** attach bench and build photos to the portal note they belong to (up to 20 MB each; the portal removes phone location data). Only commit a photo when a published doc in `docs/` needs it: keep it under 2 MB and put it in `docs/img/`.
 - **Passwords and keys:** this repo is public, so never commit passwords, API keys, or Wi-Fi logins. If the board ever needs Wi-Fi, put the login in `firmware/solar_tracker/secrets.h`, which git ignores.
+
+## The portal's code
+
+`software/portal-relay/` is the club relay server that runs the portal; the portal app is `client/portal/` inside it, and `PORTAL.md` there explains how it works. It's a copy of the club's deck-relay repo, which is where changes are made. To bring this copy up to date after a change there: `git subtree pull --prefix software/portal-relay <path to deck-relay> main --squash`. Don't edit the copy here directly.
 
 ## Notes and decisions
 
