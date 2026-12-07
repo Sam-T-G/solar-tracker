@@ -1,0 +1,282 @@
+/* ---------- Notes list: rows with the title, one line of text, and one muted line of kind, teams, and
+   the last edit. The right side holds only the state (Open, Pass, In the repo) and who is editing now. */
+.tab-count { margin-left: 6px; font-size: 14px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums lining-nums; }
+.options label.on .tab-count { color: var(--ink); }
+@media (min-width: 761px) { .docs-page .page-head { align-items: center; } }
+.docs-filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; margin-bottom: 20px; }
+.docs-find { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.docs-find input[type=search] { width: 220px; }
+.docs-more { display: flex; align-items: center; gap: 8px 12px; }
+.filter-btn { display: none; }
+.doc-groups { display: grid; gap: 24px; }
+.doc-group { margin: 0 0 4px; font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+.docs.rows, .gh-decisions.rows { box-shadow: none; }
+.docs .row, .gh-decisions .row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; padding: 12px 12px; margin: 0 -12px; border-radius: 8px; }
+.docs > li, .gh-decisions > li { box-shadow: none; }
+.docs > li + li, .gh-decisions > li + li { box-shadow: inset 0 1px 0 var(--line); }
+.doc-row .row-main { gap: 2px; }
+.doc-row .row-main b { font-size: 17px; line-height: 24px; }
+.doc-row .excerpt { font-size: 15px; line-height: 22px; }
+.doc-row.archived b { color: var(--muted); }
+.doc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; margin-top: 2px; font-size: 14px; line-height: 20px; color: var(--muted); }
+.doc-meta .tags { gap: 2px 10px; }
+.doc-meta .tag { font-weight: 400; color: var(--muted); }
+.doc-kind { display: inline-flex; align-items: center; gap: 6px; }
+.doc-kind svg { width: 16px; height: 16px; flex: none; }
+.doc-row .row-side { max-width: 260px; gap: 6px; padding-top: 2px; }
+.row-live { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--ink); white-space: nowrap; }
+.doc-state { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 12px; font-size: 14px; color: var(--ink); }
+.doc-state .lockup svg { width: 18px; height: 18px; }
+.pub { color: var(--muted); }
+.gh-waiting { margin-top: 32px; }
+.gh-decisions > li.row { margin: 0; padding: 12px 0; border-radius: 0; }
+.gh-decisions .row-side { align-self: center; }
+
+/* ---------- New doc dialog: kinds and teams as chips, title and date on one line. */
+.chips, .kind-pick, .team-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px 0 12px; border-radius: 999px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--body); font-size: 15px; line-height: 20px; font-weight: 500; cursor: pointer; transition: background-color var(--fx-1) var(--ease), box-shadow var(--fx-1) var(--ease); }
+@media (hover: hover) { .chip:hover { background: var(--raised-2); color: var(--ink); } }
+.chip.on { background: var(--sel); box-shadow: inset 0 0 0 2px var(--ink); color: var(--ink); }
+.chip > svg { flex: none; }
+.chip small { font-size: 14px; font-weight: 400; color: var(--muted); }
+.chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.chip:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.new-doc .field > legend { margin-bottom: 10px; }
+.new-doc .kind-pick + .hint { margin-top: 10px; }
+.new-doc-row { display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: 16px; }
+.new-doc-row { align-items: start; }
+
+/* ---------- Doc page: one column. The sheet holds the title, the strip (status for decisions and test
+   records), Details folded under the title, then the text and the photos. Comments follow the sheet. */
+.doc-page { max-width: 900px; }
+.doc-page.editing { max-width: 1240px; }
+.sheet { min-width: 0; padding: 28px 48px 40px; border-radius: 16px; background: var(--raised); box-shadow: var(--e1); }
+.sheet-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 40px; }
+.sheet-kind { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; line-height: 20px; color: var(--muted); }
+.sheet-kind svg { width: 18px; height: 18px; flex: none; }
+.sheet-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 16px; }
+.sheet-head h1 { margin: 10px 0 8px; font-size: 34px; line-height: 42px; letter-spacing: -0.025em; }
+.title-edit { margin: 10px 0 8px; }
+.title-edit h1 { margin: 0; }
+.title-input { display: block; width: calc(100% + 20px); min-height: 0; margin: 0 -10px; padding: 0 9px; border: 1px solid transparent; border-radius: 8px; background: transparent;
+  font: inherit; letter-spacing: inherit; color: var(--ink); transition: border-color var(--fx-1) var(--ease); }
+@media (hover: hover) { .title-input:hover { border-color: var(--line-strong); } }
+.title-edit .act-note, .title-edit .act-error { margin-top: 4px; }
+.sheet-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; font-size: 14px; line-height: 20px; color: var(--muted); }
+.sheet-meta .lockup svg { width: 18px; height: 18px; }
+.more-btn { gap: 2px; margin-left: -4px; color: var(--muted); font-weight: 500; }
+.more-btn:focus-visible { outline-offset: 0; }
+@media (hover: hover) { .more-btn:hover { color: var(--ink); } }
+.more-btn svg { margin: 0; transition: transform var(--sp-1) var(--ease); }
+.more-btn[aria-expanded=true] { color: var(--ink); }
+.more-btn[aria-expanded=true] svg { transform: rotate(180deg); }
+/* Open or Decided, or a test's result: one row of choices, the chosen one filled. */
+.doc-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 16px; }
+.doc-strip > .lockup { font-size: 14px; }
+.status-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.status-label { font-size: 14px; color: var(--muted); }
+.status-pick .act-note, .status-pick .act-error { margin: 0; }
+.pick { display: inline-flex; gap: 2px; padding: 2px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line); }
+.pick label { position: relative; display: flex; align-items: center; min-height: 36px; padding: 0 12px 0 8px; border-radius: 8px; cursor: pointer; color: var(--body); font-size: 15px; }
+@media (hover: hover) { .pick label:hover { background: var(--hover); } }
+.pick label:active { background: var(--press); }
+.pick label.on { background: var(--sel); color: var(--ink); font-weight: 700; }
+.pick .lockup svg { width: 18px; height: 18px; }
+.pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
+.pick label:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: -3px; }
+/* Details, unfolded right under its button: the facts and, for decisions and test records, publishing.
+   Hairlines above and below set it apart from the title and the text; no box of its own. */
+/* .entered-down drops it 6px from Details as it opens; no height change, so the text below just moves once. */
+.doc-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px 40px; margin-top: 12px; padding: 16px 0; box-shadow: inset 0 1px 0 var(--line), inset 0 -1px 0 var(--line); }
+.aside-block { display: grid; gap: 10px; align-content: start; font-size: 15px; line-height: 22px; }
+.aside-block h3 { font-size: 15px; line-height: 22px; }
+.aside-block p { margin: 0; }
+.aside-note { font-size: 14px; line-height: 20px; color: var(--muted); }
+.aside-note code { overflow-wrap: anywhere; }
+.pub-steps { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 15px; line-height: 22px; color: var(--ink); }
+.pub-steps .lockup svg { width: 18px; height: 18px; }
+.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 14px; line-height: 20px; }
+.facts > div { display: contents; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; color: var(--ink); }
+.doc-toolbar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 56px; margin: 20px -48px 0; padding: 8px 48px; background: var(--raised); box-shadow: inset 0 -1px 0 var(--line), inset 0 1px 0 var(--line); }
+.presence { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.save-note { font-size: 14px; line-height: 20px; color: var(--muted); }
+.sync-note { font-size: 14px; line-height: 20px; font-weight: 500; color: var(--ink); }
+.fmt { display: inline-flex; gap: 2px; }
+.fmt .icon-btn { width: 36px; height: 36px; border-radius: 8px; color: var(--muted); }
+@media (hover: hover) { .fmt .icon-btn:hover { color: var(--ink); } }
+.doc-refused { margin-top: 16px; }
+.doc-loading { display: grid; gap: 12px; padding-top: 28px; }
+.sheet > .doc-read, .sheet > .empty { padding-top: 28px; }
+/* Template parts nobody filled in: one muted line after the text instead of a line under each heading. */
+.not-yet { margin: 24px 0 0; font-size: 15px; line-height: 22px; color: var(--muted); }
+.link-btn { padding: 0; border: 0; background: none; font: inherit; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+@media (hover: hover) { .link-btn:hover { text-decoration-thickness: 2px; } }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin: 0 -48px -40px; }
+.split-tabs { display: none; }
+.pane-label { margin-bottom: 8px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--muted); }
+.pane-write { padding: 20px 24px 32px 48px; box-shadow: inset -1px 0 0 var(--line); }
+.pane-preview { padding: 20px 48px 32px 32px; background: var(--raised-2); border-radius: 0 0 16px 0; }
+.editor { display: block; width: 100%; min-height: 360px; padding: 4px 0 8px; border: 0; border-radius: 0; background: transparent; font: 400 16px/26px var(--font); color: var(--ink); resize: none; caret-color: var(--ink); }
+.editor:focus-visible { outline: none; }
+/* The editor has no box, so when Tab brings the cursor in (data-kbd, set in docs.jsx) the ring goes
+   around the writing area, 10px out so it clears the letters. A click or tap shows only the caret. */
+.editor-wrap[data-kbd] { outline: 3px solid var(--focus); outline-offset: 10px; border-radius: 4px; }
+.editor::placeholder { color: var(--muted); -webkit-text-fill-color: var(--muted); }
+/* Markdown marks in gray: the layer under the editor (drawMarks in carets.js) draws the text, and the
+   textarea's own letters are see-through, so its caret, selection, and spellcheck sit on the layer's
+   letters. Headings and bold get a thin outline, never a bolder font, so no letter changes width. */
+.md-under { position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none; border-style: solid; border-color: transparent; color: var(--body); }
+.md-under .mk { color: var(--muted); }
+.md-under .mh, .md-under .mb { color: var(--ink); -webkit-text-stroke: 0.45px currentColor; }
+.md-under .mc { color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, transparent); border-radius: 3px; }
+.editor.marked { position: relative; z-index: 1; color: transparent; -webkit-text-fill-color: transparent; }
+.editor.marked::selection { background: color-mix(in srgb, var(--ink) 18%, transparent); color: transparent; -webkit-text-fill-color: transparent; }
+/* Live carets: the others' carets, selections, and name flags, laid over the editor in person colors.
+   The mirror is an invisible copy of the editor's text used only to measure where they go. */
+.editor-wrap { position: relative; }
+.caret-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.caret-mirror { position: absolute; top: 0; left: 0; visibility: hidden; border-style: solid; border-color: transparent; }
+.caret-marks { position: absolute; inset: 0; }
+.rsel { position: absolute; left: 0; top: 0; border-radius: 2px; background: color-mix(in srgb, var(--pc) 26%, transparent); }
+.rcaret { position: absolute; left: 0; top: 0; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--pc); }
+.rflag { position: absolute; left: 0; bottom: 100%; padding: 1px 6px 0; border-radius: 4px 4px 4px 0; background: var(--pc); color: var(--on-pc); font: 500 14px/18px var(--font); white-space: nowrap; box-shadow: var(--e1); }
+.rcaret.below .rflag { top: 100%; bottom: auto; border-radius: 0 4px 4px 4px; }
+.rcaret.flip .rflag { left: auto; right: 0; border-radius: 4px 4px 0 4px; }
+.rcaret.below.flip .rflag { border-radius: 4px 0 4px 4px; }
+
+/* ---------- A doc set for reading: one measure, clear steps between headings, checklists that can be ticked. */
+.prose { max-width: 68ch; font-size: 17px; line-height: 28px; color: var(--body); overflow-wrap: break-word; }
+.prose > :first-child { margin-top: 0; }
+.prose > :last-child { margin-bottom: 0; }
+.prose h1, .prose h2 { font-size: 22px; line-height: 30px; letter-spacing: -0.01em; margin: 36px 0 10px; }
+.prose h3, .prose h4 { font-size: 18px; line-height: 26px; margin: 28px 0 8px; }
+.prose p, .prose ul, .prose ol, .prose pre, .prose table, .prose blockquote { margin: 0 0 16px; }
+.prose ul, .prose ol { padding-left: 1.4em; }
+.prose li { margin: 4px 0; padding-left: 2px; }
+.prose li::marker { color: var(--muted); }
+.prose ol > li::marker { font-variant-numeric: tabular-nums lining-nums; }
+/* Checklists: a box instead of a bullet, also in a loose list where marked wraps the item in a <p>. */
+.prose li:has(> input[type=checkbox]), .prose li:has(> p:first-child > input[type=checkbox]:first-child) { list-style: none; margin-left: -1.4em; padding-left: 0; }
+.prose li:has(> input[type=checkbox]) { display: flex; gap: 12px; align-items: flex-start; }
+.prose li:has(> input[type=checkbox]) > input[type=checkbox] { margin-top: 4px; }
+.prose li > p:first-child > input[type=checkbox]:first-child { margin-right: 12px; }
+/* An item left empty from a template ("- ") takes no room when reading. */
+.prose li:empty { display: none; }
+.prose input[type=checkbox] { appearance: none; -webkit-appearance: none; flex: none; display: inline-grid; place-content: center; width: 20px; height: 20px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 4px;
+  background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--line-strong); vertical-align: -4px; cursor: pointer; transition: background-color var(--fx-1) var(--ease), box-shadow var(--fx-1) var(--ease); }
+.prose input[type=checkbox]::before { content: ''; width: 10px; height: 5px; border: solid var(--on-state); border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); opacity: 0; }
+.prose input[type=checkbox]:checked { background: var(--ok); box-shadow: none; }
+.prose input[type=checkbox]:checked::before { opacity: 1; }
+/* A box that was just ticked (here or by someone else; docs.jsx adds .ticked): the check grows into
+   place. --sp-1 is 0 with reduced motion, so it just appears. */
+@keyframes tick { from { opacity: 0; scale: .6; } }
+.prose input[type=checkbox].ticked:checked::before { animation: tick var(--sp-1) var(--ease); }
+.prose input[type=checkbox]:disabled { cursor: default; }
+@media (hover: hover) { .prose input[type=checkbox]:not(:disabled):hover { box-shadow: inset 0 0 0 2px var(--ink); } }
+.prose input[type=checkbox]:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.prose li:has(> input:checked), .prose li:has(> p:first-child > input:checked) { color: var(--muted); }
+.prose a { color: var(--ink); }
+.prose strong { color: var(--ink); font-weight: 700; }
+.prose table { display: block; width: max-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 15px; line-height: 22px; box-shadow: inset 0 0 0 1px var(--line); border-radius: 8px; }
+.prose th, .prose td { padding: 8px 14px; text-align: left; box-shadow: inset 0 -1px 0 var(--line); vertical-align: top; }
+.prose tr:last-child td { box-shadow: none; }
+.prose th { background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink); font-weight: 500; }
+.prose code { padding: 1px 5px; border-radius: 4px; background: var(--well); color: var(--ink); }
+.prose pre { padding: 14px 16px; border-radius: 8px; background: var(--well); overflow-x: auto; line-height: 22px; }
+.prose pre code { padding: 0; background: none; font-size: 14px; }
+.prose blockquote { padding-left: 16px; box-shadow: inset 3px 0 0 var(--line-strong); color: var(--muted); }
+.prose hr { border: 0; height: 1px; background: var(--line); margin: 32px 0; }
+.prose img { max-width: 100%; height: auto; border-radius: 8px; }
+.pane-preview .prose code { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+[data-theme=dark] .prose code, [data-theme=dark] .prose pre { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+[data-theme=dark] .prose pre code { background: none; }
+
+/* Comments, under the sheet. */
+.discussion { min-width: 0; margin-top: 32px; }
+.discussion > h2 { margin-bottom: 4px; font-size: 18px; line-height: 24px; }
+.thread { list-style: none; margin: 0 0 16px; padding: 0; }
+.post { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; padding: 12px 0; }
+.post + .post { box-shadow: inset 0 1px 0 var(--line); }
+.post-head { display: flex; gap: 10px; align-items: baseline; margin-bottom: 2px; }
+.post-head time { font-size: 14px; color: var(--muted); }
+
+/* ---------- Narrower screens, touch, reduced motion */
+@media (max-width: 1180px) {
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .split-tabs { display: block; padding: 4px 48px 0; box-shadow: inset 0 -1px 0 var(--line); }
+  .split.show-write .pane-preview, .split.show-preview .pane-write { display: none; }
+  .pane-label { display: none; }
+  .pane-write { box-shadow: none; padding: 16px 48px 32px; }
+  .pane-preview { padding: 24px 48px 32px; border-radius: 0 0 16px 16px; }
+}
+@media (max-width: 1023px) {
+  .doc-toolbar { top: 56px; }
+}
+@media (max-width: 760px) {
+  .docs-filters { gap: 8px; margin-bottom: 12px; }
+  .docs-filters .options { flex-wrap: nowrap; overflow-x: auto; width: calc(100% + 32px); margin: 0 -16px; padding: 0 16px; scrollbar-width: none; }
+  .docs-filters .options::-webkit-scrollbar { display: none; }
+  .docs-filters .options label { flex: none; }
+  .docs-find { width: 100%; flex-wrap: wrap; }
+  .docs-find input[type=search] { flex: 1 1 0; width: auto; min-width: 0; min-height: 44px; }
+  .docs-more select { min-height: 44px; }
+  .filter-btn { display: inline-flex; min-height: 44px; }
+  .filter-btn.on { color: var(--ink); }
+  .docs-more { display: none; width: 100%; }
+  .docs-more.open { display: flex; animation: enter-down var(--enter) var(--ease); }
+  .docs-more select { flex: 1 1 0; min-width: 0; }
+  .docs .row, .gh-decisions .row { padding: 12px 4px; margin: 0; }
+  /* The state sits beside the title only, so the excerpt and the meta line get the full width. */
+  .docs .doc-row { row-gap: 2px; }
+  .doc-row .row-main { display: contents; }
+  .doc-row .row-main > b { grid-column: 1; grid-row: 1; }
+  .doc-row .row-main > .excerpt, .doc-row .row-main > .doc-meta { grid-column: 1 / -1; }
+  .doc-row .row-side { grid-column: 2; grid-row: 1; max-width: 160px; justify-items: end; text-align: right; padding-top: 2px; }
+  /* 44px touch targets on a phone. */
+  .docs-page .page-head .btn.primary { height: 44px; }
+  .docs-filters .options label { min-height: 44px; }
+  .docs-more .check { min-height: 44px; }
+  .gh-decisions .btn { height: 44px; }
+  .not-yet .link-btn { display: inline-block; padding: 11px 0; margin: -11px 0; }
+  .doc-row .row-live > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .doc-row .row-main b { font-size: 16px; }
+  /* One meta line on a phone: each team shows as its glyph, and its name stays for screen readers. */
+  .doc-row .doc-meta { gap: 2px 10px; }
+  .doc-row .doc-meta .tags, .gh-decisions .doc-meta .tags { gap: 2px 4px; }
+  .doc-row .doc-meta .tag:not(.none) > span, .gh-decisions .doc-meta .tag:not(.none) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .new-doc-row { grid-template-columns: minmax(0, 1fr); }
+  .sheet { padding: 16px 20px 28px; border-radius: 12px; }
+  .sheet-acts { margin-left: auto; gap: 8px 12px; }
+  /* Only the faces beside Edit on a phone, so they fit on the kind's line; the words stay for screen readers. */
+  .sheet-acts .presence > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .sheet-acts .btn { height: 44px; padding: 0 16px; }
+  .sheet-head h1, .title-edit { margin: 8px 0 8px; }
+  .sheet-head h1 { font-size: 26px; line-height: 32px; }
+  .title-edit h1 { margin: 0; }
+  .more-btn { min-height: 44px; }
+  .pick label { min-height: 44px; }
+  .status-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .doc-details { padding: 14px 0; }
+  .doc-toolbar { margin: 16px -20px 0; padding: 8px 20px; gap: 4px 8px; }
+  /* Two rows on a phone: who is here and Done, then the format buttons across the full width. */
+  .fmt { order: 3; width: 100%; justify-content: space-between; }
+  .fmt .icon-btn { width: 44px; height: 44px; }
+  .sheet > .doc-read, .sheet > .empty { padding-top: 20px; }
+  .split { margin: 0 -20px -28px; }
+  .split-tabs { padding: 4px 20px 0; }
+  .pane-write { padding: 12px 20px 24px; }
+  .pane-preview { padding: 20px 20px 24px; }
+  .prose { font-size: 16px; line-height: 26px; }
+}
+/* Touch: 44px targets. The checklist box stays 20px to look at and gets a bigger invisible hit area:
+   44px wide, and only 5px above and below, since checklist rows sit 30px apart and taller areas would
+   overlap the next box and tick the wrong item. */
+@media (pointer: coarse) {
+  .fmt .icon-btn { width: 44px; height: 44px; }
+  .pick label, .kind-pick .chip, .team-chips .chip { min-height: 44px; }
+  .prose input[type=checkbox] { position: relative; }
+  .prose input[type=checkbox]::after { content: ''; position: absolute; inset: -5px -12px; }
+}

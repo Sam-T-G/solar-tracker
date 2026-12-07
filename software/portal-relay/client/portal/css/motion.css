@@ -1,0 +1,88 @@
+/* Motion. Loads last (index.jsx), so these rules and the reduced-motion block at the bottom beat any
+   same-specificity rule in an area file. The rule: motion answers something a person did, or shows
+   something arriving or changing after the page has shown. Nothing animates on first paint, on
+   scroll-back, or on a re-render (gate with useArrived, usePrev, useRose, useLate in state.jsx).
+   Only transform, translate, scale, and opacity move, plus color transitions and the one stroke draw
+   on the done check. Tokens are in base.css :root; reduced motion zeroes --sp-*, --rise, and --pop and
+   keeps --fx-* and --enter, so an entry becomes a short plain fade and nothing slides or scales. */
+
+/* ---------- Shared keyframes and classes (any area may use these) */
+@keyframes enter { from { opacity: 0; transform: translateY(var(--rise)); } }
+@keyframes enter-down { from { opacity: 0; transform: translateY(calc(var(--rise) * -1)); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes pop { 50% { transform: scale(var(--pop)); } }
+@keyframes pop-in { from { opacity: 0; transform: scale(calc(1 - (var(--pop) - 1) * 3)); } }   /* .64, or 1 with reduced motion */
+@keyframes grow { from { transform: scale(0); } }
+@keyframes draw { from { stroke-dashoffset: 1; } }
+/* Something that just arrived: rises 6px and fades in. */
+.entered { animation: enter var(--enter) var(--ease) backwards; }
+/* Same, dropping from the control that revealed it. */
+.entered-down { animation: enter-down var(--enter) var(--ease) backwards; }
+/* Content replacing a skeleton, or a block swapped in place: opacity only. */
+.fade-in { animation: fade var(--fx-2) var(--ease) backwards; }
+/* A count that went up: one bump. Key the element on the value so it plays once per change. */
+.popped { animation: pop var(--sp-1) var(--ease); }
+/* A small thing appearing (a face, a dot, a new reaction pill). */
+.pop-in { animation: pop-in var(--sp-1) var(--ease) backwards; }
+
+/* ---------- Dialogs and Find: fade and rise in, fade out faster. Exit is a bonus where the browser
+   supports overlay; nothing waits on it. @starting-style comes after the [open] rule on purpose. */
+dialog.dialog {
+  opacity: 0; translate: 0 var(--rise);
+  transition: opacity var(--sp-out) var(--ease-exit), translate var(--sp-out) var(--ease-exit),
+              overlay var(--sp-out) allow-discrete, display var(--sp-out) allow-discrete;
+}
+dialog.dialog[open] { opacity: 1; translate: 0 0; transition-duration: var(--enter); transition-timing-function: var(--ease); }
+@starting-style { dialog.dialog[open] { opacity: 0; translate: 0 var(--rise); } }
+dialog.dialog::backdrop { opacity: 0; transition: opacity var(--sp-out) var(--ease-exit), overlay var(--sp-out) allow-discrete, display var(--sp-out) allow-discrete; }
+dialog.dialog[open]::backdrop { opacity: 1; transition-duration: var(--fx-3); transition-timing-function: var(--ease); }
+@starting-style { dialog.dialog[open]::backdrop { opacity: 0; } }
+
+/* ---------- Shell */
+/* The shell replacing the loading skeleton, and each new page (the page wrapper is keyed on the route,
+   so this plays once per page; team tabs don't remount it). Opacity only: no slide. */
+.main > .page { animation: fade var(--fx-2) var(--ease) backwards; }
+.snack { animation: enter var(--enter) var(--ease); }
+/* Phone menu: the scrim fades with the rail and both leave faster than they came. */
+.scrim { transition: opacity var(--sp-out) var(--ease-exit), visibility 0s linear var(--sp-out); }
+.scrim.on { transition: opacity var(--sp-2) var(--ease); }
+@media (max-width: 1023px) {
+  .rail { transition: transform var(--sp-out) var(--ease-exit), visibility 0s linear var(--sp-out); }
+  .rail.open { transition: transform var(--sp-2) var(--ease); }
+}
+/* "Saved", "Copied": fades in, then out just before useAct clears it at --note. Errors only fade in. */
+.act-note.ok { animation: fade var(--fx-2) var(--ease), fade var(--fx-3) var(--ease-exit) calc(var(--note) - var(--fx-3)) reverse forwards; }
+.act-error { animation: fade var(--fx-2) var(--ease); }
+/* A state glyph that changed in front of someone (Lockup adds lk-in): open to claimed grows the half
+   fill from the center; to done, the disc fades in and then the check draws. */
+.lockup svg .lk-half { transform-box: view-box; transform-origin: 10px 10px; }
+.lockup svg.lk-in .lk-half { animation: grow var(--sp-1) var(--ease); }
+.lockup svg.lk-in .lk-fill { animation: fade var(--fx-2) var(--ease) backwards; }
+.lockup svg.lk-in .lk-check { stroke-dasharray: 1; animation: draw var(--sp-1) var(--ease) var(--fx-2) backwards; }
+/* The @ menu rises from the box. No exit. */
+.mention-menu { animation: enter var(--fx-2) var(--ease); }
+/* A gray wafer turns the person's color when they arrive. */
+.avatar { transition: background-color var(--fx-3) var(--ease), color var(--fx-3) var(--ease); }
+/* Connecting or Offline appears only after --wait, so a reconnect under a second never shows it. */
+.conn .lockup, .topbar .conn { animation: fade var(--fx-2) var(--ease) var(--wait) backwards; }
+/* details.fold: the content fades in; where the browser can animate to auto height, it also opens. */
+details.fold::details-content { opacity: 0; transition: opacity var(--fx-3) var(--ease), content-visibility var(--fx-3) allow-discrete; }
+details.fold[open]::details-content { opacity: 1; }
+@supports (interpolate-size: allow-keywords) {
+  :root { interpolate-size: allow-keywords; }
+  details.fold::details-content { block-size: 0; overflow: clip;
+    transition: opacity var(--fx-3) var(--ease), block-size var(--sp-1) var(--ease), content-visibility var(--sp-1) allow-discrete; }
+  details.fold[open]::details-content { block-size: auto; }
+}
+
+/* ---------- Theme switch (util.js switchTheme): one cross-fade where View Transitions exist; per-element
+   color transitions are off for the frame the colors swap. */
+::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--fx-3); animation-timing-function: var(--ease); }
+html.theme-swap *, html.theme-swap *::before, html.theme-swap *::after { transition: none !important; }
+
+/* ---------- Reduced motion: the one block. Tokens zero out movement everywhere; the arrival tint and
+   the few things that would still slide are switched off here. */
+@media (prefers-reduced-motion: reduce) {
+  :root { --sp-1: 0ms; --sp-2: 0ms; --sp-3: 0ms; --sp-out: 0ms; --rise: 0px; --pop: 1; }
+  .msg, .post, .row, .cell, .team-status, .req-item, .reply { transition: none; }   /* arrival tint */
+}

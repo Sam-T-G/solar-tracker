@@ -1,0 +1,17 @@
+*
+!server.mjs
+!review.mjs
+!lib/
+!lib/*.mjs
+!client/
+!client/build.mjs
+!client/src/
+!client/src/*.js
+!client/portal/
+!client/portal/*.js
+!client/portal/*.jsx
+!client/portal/*.css
+!client/portal/css/
+!client/portal/css/*.css
+!package.json
+!package-lock.json
