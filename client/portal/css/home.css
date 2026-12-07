@@ -1,0 +1,186 @@
+/* ---------- Home */
+.home { max-width: 1240px; }
+.home-head { margin-bottom: 40px; }
+.home h1 { font-size: 32px; line-height: 40px; letter-spacing: -0.02em; }
+/* The project summary: small muted text under the greeting. On a mouse, its Edit button shows on hover or focus. */
+.summary { margin-top: 4px; max-width: 64ch; font-size: 15px; line-height: 22px; color: var(--muted); }
+.summary .inline-edit .btn { margin-block: -12px; color: var(--muted); font-weight: 500; }
+@media (hover: hover) {
+  .summary .inline-edit .btn { opacity: 0; transition: opacity var(--fx-1) var(--ease); }
+  .summary:hover .inline-edit .btn, .summary .inline-edit .btn:focus-visible, .summary .inline-edit:has(.placeholder) .btn { opacity: 1; }
+}
+.summary .inline-form input { font-size: 15px; }
+.home-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 20px; }
+.home-actions .btn.text { padding: 0 14px; }
+.home-gh { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 8px; }
+.home-gh > svg { flex: none; width: 16px; height: 16px; }
+.home-actions .page-here { min-height: 0; margin-left: 8px; }
+
+/* The sun, last on the page: a small strip, the day's path on the left and the numbers for an outdoor test beside it */
+.sky { display: grid; grid-template-columns: 168px auto; justify-content: start; gap: 20px; align-items: center; }
+.sky svg { display: block; width: 100%; height: auto; overflow: visible; }
+.sky h2 { font-size: 14px; line-height: 20px; font-weight: 700; letter-spacing: 0; margin-bottom: 6px; }
+.sky h2 .quiet { font-weight: 400; margin-left: 2px; }
+.sky-day { fill: var(--sun-soft); }
+.sky-path { fill: none; stroke: var(--line-strong); stroke-width: 2.5; stroke-dasharray: 5 6; stroke-linecap: round; }
+.sky-done { fill: none; stroke: var(--sun-ink); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.sky-horizon { stroke: var(--ink); stroke-width: 2.5; }
+.sky-end { fill: var(--ground); stroke: var(--line-strong); stroke-width: 2.5; }
+.sky-label { font: 500 28px var(--font); fill: var(--muted); text-anchor: middle; }
+.sky-halo { fill: var(--sun); opacity: .22; }
+.sky-sun { fill: var(--sun); stroke: var(--ground); stroke-width: 3; }
+.sky-sun, .sky-halo { transform-box: fill-box; transform-origin: center; }
+/* Before the once-a-session draw (home.jsx useSkyDraw) plays, the solid path and the sun wait hidden. */
+.sky-wait .sky-done, .sky-wait .sky-sun, .sky-wait .sky-halo { opacity: 0; }
+.sky-facts { display: grid; grid-template-columns: auto auto; gap: 4px 20px; margin: 0; }
+.sky-facts > div { display: flex; flex-direction: column; min-width: 0; }
+.sky-facts dt { font-size: 13px; line-height: 18px; color: var(--muted); }
+.sky-facts dd { margin: 0; font-size: 15px; line-height: 22px; font-weight: 500; color: var(--ink); }
+.sky-facts dd b { font-weight: 700; }
+
+/* Milestones: the current rung, then "All milestones" for the rest and the demo date */
+.milestones .block-head { margin-bottom: 4px; }
+.milestones .block-head .quiet { margin-left: auto; }
+.rungs { list-style: none; margin: 0; padding: 0; }
+.rung > a, .rung.demo { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 2px 12px; align-items: center; min-height: 44px; padding: 6px 8px; margin-inline: -8px; border-radius: 8px; color: var(--body); text-decoration: none; }
+.rung > a { transition: background-color var(--fx-1) var(--ease); }
+@media (hover: hover) {
+  .rung > a:hover { background: var(--hover); }
+  .rung > a:hover .rung-name { text-decoration: underline; }
+}
+.rung > a:focus-visible { outline-offset: -3px; }
+/* The track is the share of the milestone's issues that are closed: ink fill on a light rail. */
+.rung-track { grid-row: 1 / 3; display: block; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.rung-track i { display: block; height: 100%; background: var(--body); border-radius: 0 3px 3px 0; }
+.rung.now .rung-track { box-shadow: inset 0 0 0 1px var(--ink); }
+.rung.now .rung-track i { background: var(--ink); }
+.rung.done .rung-track i { background: var(--ok); }
+.rung.demo .rung-track { background: repeating-linear-gradient(90deg, var(--line-strong) 0 6px, transparent 6px 10px); opacity: .7; }
+.rung-name { min-width: 0; font-size: 15px; line-height: 22px; color: var(--ink); }
+.rung-name b { font-weight: 700; margin-right: 4px; }
+.rung.now .rung-name { font-weight: 700; }
+.rung-meta { font-size: 14px; line-height: 20px; color: var(--muted); font-variant-numeric: tabular-nums; grid-column: 2; }
+.rung.now .rung-meta { color: var(--ink); }
+.rung-meta .lockup { margin-right: 6px; color: var(--ink); }
+.rung-meta .lockup svg { width: 16px; height: 16px; }
+.rung.demo .rung-meta { color: var(--ink); }
+.rung.demo .inline-edit { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 4px; }
+.rung.demo .inline-form input { min-width: 160px; flex: 0 1 auto; }
+.ms-more { display: flex; align-items: center; gap: 16px; margin-top: 4px; }
+.ms-more .btn { margin-left: -8px; }
+.ms-more .chev { width: 16px; height: 16px; margin: 0 -4px 0 0; transition: transform var(--sp-1) var(--ease); }
+.ms-more .btn[aria-expanded=true] .chev { transform: rotate(180deg); }
+
+.home-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); gap: 56px; align-items: start; }
+.home-side, .home-main { display: grid; min-width: 0; }
+.home .block { margin-bottom: 40px; }
+.teams > h2 { margin-bottom: 12px; }
+
+/* The four teams as the light sensor: one frame, a cell per team, the sun in the diamond where the cells meet */
+.panel { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto; gap: 6px; padding: 6px; border-radius: 18px; background: var(--frame); }
+/* The cell's color transition is base.css's (--fx-3, so a teammate's status tint fades); hover answers on --fx-1. */
+.cell { --cut: 24px; position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 16px 20px; border-radius: 12px; background: var(--raised); }
+.cell.c0 { grid-area: 1 / 1; } .cell.c1 { grid-area: 1 / 2; } .cell.c2 { grid-area: 2 / 1; } .cell.c3 { grid-area: 2 / 2; }
+.cell.c0 { clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%); }
+.cell.c1 { clip-path: polygon(0 0, 100% 0, 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut))); }
+.cell.c2 { clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%); }
+.cell.c3 { clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%, 0 var(--cut)); }
+/* The cut corner sits where the sun is: keep the content clear of it */
+.cell.c0 > :last-child { padding-right: 16px; }
+.cell.c1 > :last-child { padding-left: 16px; }
+.cell.c2 h3 { padding-right: 16px; }
+.cell.c3 h3 { padding-left: 16px; }
+@media (hover: hover) { .cell:not(.editing):hover { background: var(--raised-2); transition-duration: var(--fx-1); } }
+/* Pressing the team name presses the whole cell (the link's hit area covers it). The press color lies over the cell's own color. */
+.cell:not(.editing):has(.stretch:active) { background-image: linear-gradient(var(--press), var(--press)); }
+.cell:has(.stretch:focus-visible) { outline: 3px solid var(--focus); outline-offset: -3px; }
+.cell h3 { font-size: 17px; line-height: 24px; letter-spacing: 0; min-width: 0; }
+.cell .stretch { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); }
+.cell.editing .stretch::after { display: none; }
+.cell-now { font-size: 16px; line-height: 24px; font-weight: 500; color: var(--ink); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.cell-now.placeholder { font-weight: 400; color: var(--muted); }
+.cell-now .nowrap { white-space: nowrap; }
+.cell-by { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 32px; margin-top: auto; font-size: 14px; line-height: 20px; color: var(--muted); }
+.cell-by > span:first-child { margin-right: auto; }
+.cell-act.btn { color: var(--muted); font-weight: 500; margin-right: -8px; }
+@media (hover: hover) { .cell-act.btn:hover { color: var(--ink); } }
+.cell-act.btn > svg { width: 16px; height: 16px; }
+.cell-blocked { font-size: 15px; line-height: 22px; font-weight: 500; color: var(--ink); }
+.cell-blocked .lockup { align-items: flex-start; }
+.cell-blocked .lockup svg { margin-top: 1px; }
+.cell .editing-note { position: relative; z-index: 2; }
+.cell-act, .cell .act-note { position: relative; z-index: 2; }
+.cell-form { position: relative; z-index: 2; display: grid; gap: 12px; padding-top: 4px; }
+.cell-form textarea { resize: none; }
+.cell-form .form-actions { justify-content: flex-start; flex-direction: row-reverse; }
+.panel-sun { grid-row: 1; grid-column: 1 / -1; align-self: end; justify-self: center; position: relative; width: 20px; height: 20px; margin-bottom: -13px; border-radius: 50%; background: var(--sun); z-index: 2; pointer-events: none;
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--sun) 22%, transparent); }
+
+/* What's waiting: a row per thing, with "I'll take it" beside a request nobody has taken */
+.waiting .block-head { margin-bottom: 8px; }
+.waiting .rows, .waiting .rows > li { box-shadow: none; }
+.waiting .row { padding-block: 10px; margin-inline: -8px; border-radius: 8px; }
+.wait-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.wait-item > .row { grid-column: 1 / -1; grid-row: 1; padding-right: 136px; }
+.wait-act { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: 8px; padding-right: 4px; position: relative; z-index: 1; }
+.wait-act .act-note { white-space: nowrap; }
+.waiting .empty { padding: 0; }
+
+/* What changed */
+.feed-block .block-head { margin-bottom: 8px; flex-wrap: wrap; }
+.feed { list-style: none; margin: 0; padding: 0; }
+.feed li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 8px; margin-inline: -8px; border-radius: 8px; font-size: 15px; line-height: 22px;
+  transition: background-color var(--fx-3) var(--ease); }
+/* A change that just landed: the person's color for a moment, the same tint as chat and Waiting rows. */
+.feed li.arrived { background-color: color-mix(in srgb, var(--pc, var(--line-strong)) 12%, transparent); }
+.feed li > p { color: var(--body); }
+.feed li b { color: var(--ink); font-weight: 500; }
+.feed time { font-size: 14px; color: var(--muted); white-space: nowrap; }
+.feed-more { margin-top: 4px; }
+.feed-more .btn { margin-left: -8px; }
+.feed-block .empty { padding: 0; }
+
+
+/* ---------- Narrower screens, touch, reduced motion */
+/* In the side column the strip is narrower, so the chart shrinks and the facts stay in two columns */
+.home-side .sky { grid-template-columns: 120px minmax(0, 1fr); gap: 16px; }
+.home-side .sky-facts { column-gap: 12px; }
+@media (max-width: 1180px) {
+  .home-head { margin-bottom: 32px; }
+}
+@media (max-width: 760px) {
+  .home-head { margin-bottom: 28px; }
+  .home h1 { font-size: 28px; line-height: 34px; }
+  .home-actions { margin-top: 16px; }
+  .home-actions .btn.primary { flex: 1 1 100%; height: 48px; }
+  .home-actions .btn.text, .home-gh { min-height: 44px; height: 44px; }
+  .home .block { margin-bottom: 36px; }
+  .ms-more .btn, .feed-more .btn, .summary .inline-edit .btn, .rung.demo .inline-edit .btn { height: 44px; }
+  .ms-more .quiet-link { display: inline-flex; align-items: center; min-height: 44px; }
+  /* Phones: each team is a plain row (name, status, blocked, then who and when beside Update), no frame or cards */
+  .panel { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; gap: 16px; padding: 0; border-radius: 0; background: none; }
+  .cell.c0, .cell.c1, .cell.c2, .cell.c3 { clip-path: none; grid-area: auto; }
+  .cell { --arrive-base: transparent; gap: 2px; padding: 4px 8px; margin-inline: -8px; border-radius: 8px; background: transparent; }
+  .cell:not(.editing):hover { background: transparent; }
+  .cell-now { -webkit-line-clamp: 2; }
+  .cell-by { min-height: 0; margin-top: 0; }
+  .cell-by > span:empty { display: none; }
+  .cell-by:has(> span:empty) .cell-act { margin-left: -8px; }
+  .cell.c0 > :last-child, .cell.c1 > :last-child { padding-right: 0; padding-left: 0; }
+  .cell.c2 h3, .cell.c3 h3 { padding-left: 0; padding-right: 0; }
+  .panel-sun { display: none; }
+  .cell-act.btn { height: 44px; }
+  .wait-item > .row { grid-column: 1; padding-right: 12px; }
+  .wait-item { grid-template-columns: minmax(0, 1fr); }
+  .wait-act { grid-column: 1; grid-row: 2; padding: 0 0 8px 40px; }
+  .wait-act .btn { height: 44px; }
+  .sky { grid-template-columns: 132px minmax(0, 1fr); gap: 16px; margin: 0 0 24px; }
+  .sky-facts { column-gap: 12px; }
+}
+/* Touch: Waiting rows and the team rows on phones are at least 44px tall. */
+@media (pointer: coarse) {
+  .waiting .row { min-height: 44px; align-items: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .feed li { transition: none; }   /* arrival tint, as motion.css does for .row and .cell */
+}
