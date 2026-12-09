@@ -308,12 +308,23 @@ export function NewDocDialog({ open, onClose, kind: kind0 = 'progress', teams: t
   );
 }
 
+// A draft the relay wrote from Discord's #updates channel (source.kind 'discord') that no person has
+// marked checked yet. Archived drafts don't count.
+export const unchecked = (d) => !!(d && d.source && d.source.kind === 'discord' && !d.source.checked && !d.archived);
+// The drafts waiting on this person: the ones for their teams, and the ones with no team, which anyone
+// can sort. Oldest first, like the rest of Waiting on you.
+export const draftsToCheck = (app) => Object.values(app.ix.docs)
+  .filter((d) => unchecked(d) && (!d.teams.length || d.teams.some((t) => app.myTeams.includes(t))))
+  .sort((a, b) => (a.created || '').localeCompare(b.created || ''));
+const TO_CHECK = 'Drafts from Discord to check';
+
 const pubState = (d) => (d.publish && d.publish.state === 'published' ? ['done', 'In the repo'] : d.publish && d.publish.state === 'ready' ? ['claimed', 'Ready to publish'] : null);
 // noStatus: the list is already grouped under Open and Decided, so the row leaves the status out.
-function DocState({ d, noStatus }) {
-  const s = noStatus ? null : statusOf(d), pub = pubState(d);
-  if (!s && !d.archived && !pub) return null;
-  return <span class="doc-state">{s && <Lockup state={s[2]}>{s[1]}</Lockup>}{d.archived && <Lockup state="archived">Archived</Lockup>}{pub && <span class="pub">{pub[1]}</span>}</span>;
+// noCheck: the row sits under "Drafts from Discord to check", which already says it.
+function DocState({ d, noStatus, noCheck }) {
+  const s = noStatus ? null : statusOf(d), pub = pubState(d), chk = !noCheck && unchecked(d);
+  if (!s && !d.archived && !pub && !chk) return null;
+  return <span class="doc-state">{chk && <Lockup state="open">Not checked yet</Lockup>}{s && <Lockup state={s[2]}>{s[1]}</Lockup>}{d.archived && <Lockup state="archived">Archived</Lockup>}{pub && <span class="pub">{pub[1]}</span>}</span>;
 }
 
 // Groups for the docs list, by the day of the last edit in the project's time zone.
@@ -330,7 +341,7 @@ const editedLine = (d) => (d.updatedBy || d.author ? `${(d.updatedBy || d.author
 // A row: the title, one line of text, and one line saying what it is, which teams, and who edited it
 // last. The right side holds the state (Open, Pass, In the repo) and who is editing right now.
 // noKind: the open tab already names the kind, so the meta line shows only the date.
-function DocRow({ d, noKind, noStatus }) {
+function DocRow({ d, noKind, noStatus, noCheck }) {
   const app = useApp();
   const editors = liveWith(app, 'editing', 'doc:' + d.id).filter((p) => p.name !== app.myName);
   const blank = !d.excerpt || UNTOUCHED.has(d.excerpt);
@@ -343,14 +354,14 @@ function DocRow({ d, noKind, noStatus }) {
         <span class="doc-meta">
           {noKind ? (d.date ? <span>{dateLabel(d.date)}</span> : null)
             : <span class="doc-kind">{KIND_ICON[d.kind] || KIND_ICON.doc}{app.project.kinds[d.kind]}{d.date ? `, ${dateLabel(d.date)}` : ''}</span>}
-          <TeamTags ids={d.teams} />
+          <TeamTags ids={d.teams} none={d.source ? 'No team yet' : undefined} />
           <span>{editedLine(d)}</span>
           {d.comments ? <span>{plural(d.comments, 'comment')}</span> : null}
         </span>
       </span>
       <span class="row-side">
         {editors.length > 0 && <span class="row-live"><Faces list={editors} size={20} /><span>{saying(editors, 'editing')}</span></span>}
-        <DocState d={d} noStatus={noStatus} />
+        <DocState d={d} noStatus={noStatus} noCheck={noCheck} />
       </span>
     </a></li>
   );
@@ -358,12 +369,13 @@ function DocRow({ d, noKind, noStatus }) {
 
 // group: true splits the list under Today, Yesterday, Last 7 days, and Older (the list is newest edit
 // first); a function names each doc's group instead, in the order the groups first appear.
-// noKind and noStatus pass to each row (see DocRow and DocState).
+// noKind and noStatus pass to each row (see DocRow and DocState); rows in the group named TO_CHECK
+// leave out their own "Not checked yet".
 export function DocList({ docs, group, noKind = false, noStatus = false }) {
   const app = useApp();
-  const row = (d) => <DocRow key={d.id} d={d} noKind={noKind} noStatus={noStatus} />;
-  if (!group) return <ul class="rows docs">{docs.map(row)}</ul>;
   const name = typeof group === 'function' ? group : (d) => groupOf(app, d.updated);
+  const row = (d) => <DocRow key={d.id} d={d} noKind={noKind} noStatus={noStatus} noCheck={!!group && name(d) === TO_CHECK} />;
+  if (!group) return <ul class="rows docs">{docs.map(row)}</ul>;
   const groups = [];
   for (const d of docs) { const g = name(d), at = groups.find((x) => x[0] === g); if (at) at[1].push(d); else groups.push([g, [d]]); }
   return (
@@ -422,8 +434,11 @@ export function DocsPage({ kind: kind0 = 'all' }) {
   const filtered = teamF !== 'all' || !!needle;     // the kind tab alone is not a filter
   const extra = (teamF !== 'all' ? 1 : 0) + (archived ? 1 : 0);
   const tab = (label, n) => <>{label}{n > 0 && <span class="tab-count">{n}</span>}</>;
-  const byStatus = kind === 'decision' ? (d) => (d.status === 'decided' ? 'Decided' : 'Open') : true;
-  const shown = kind === 'decision' ? [...list.filter((d) => d.status !== 'decided'), ...list.filter((d) => d.status === 'decided')] : list;
+  // Discord drafts waiting on this person go first, under their own group, on the tabs that show them.
+  const waitIds = new Set(archived ? [] : draftsToCheck(app).map((d) => d.id));
+  const byStatus = kind === 'decision' ? (d) => (d.status === 'decided' ? 'Decided' : 'Open') : (d) => (waitIds.has(d.id) ? TO_CHECK : groupOf(app, d.updated));
+  const shown = kind === 'decision' ? [...list.filter((d) => d.status !== 'decided'), ...list.filter((d) => d.status === 'decided')]
+    : [...list.filter((d) => waitIds.has(d.id)), ...list.filter((d) => !waitIds.has(d.id))];
   const reset = () => { setTeamF('all'); setQ(''); };
   const noneTitle = archived ? (filtered ? 'Nothing archived matches.' : 'Nothing is archived.')
     : filtered ? 'No notes match.' : kind === 'all' ? 'No notes yet.' : `No ${PLURAL[kind].toLowerCase()} yet.`;
@@ -541,6 +556,25 @@ function StatusPick({ d }) {
   );
 }
 
+// A draft from Discord nobody has checked: one line and the button, under the title. Once this person
+// marks it checked, "Checked" shows in its place for a moment and then the line goes; Details keeps who
+// checked it and when. Someone else checking it takes the line away at once.
+function CheckStrip({ d }) {
+  const app = useApp();
+  const [run, st] = useAct();
+  if (!unchecked(d) && st.s !== 'done') return null;
+  if (!unchecked(d)) return <div class="doc-strip check-strip"><ActNote st={st} /></div>;
+  return (
+    <div class="doc-strip check-strip">
+      <p>{d.teams.length
+        ? 'Draft from #updates. Check it against the Discord messages linked under From Discord, fix anything wrong, then mark it checked.'
+        : "Draft from #updates that Claude couldn't match to a team. Move each item into its team's note or pick a team in Details, then mark it checked."}</p>
+      <button type="button" class="btn sm" onClick={() => run(() => app.api.op({ op: 'doc_check', id: d.id }), 'Checked')} disabled={st.s === 'busy'} aria-busy={st.s === 'busy'}><BusyLabel busy={st.s === 'busy'} idle="Mark checked" doing="Saving…" /></button>
+      <ActNote st={st} />
+    </div>
+  );
+}
+
 // Everything about the doc that isn't its text, folded under the title until Details is pressed.
 function DocDetails({ d, onEdit }) {
   const app = useApp();
@@ -554,6 +588,9 @@ function DocDetails({ d, onEdit }) {
           <div><dt>Words</dt><dd class="num">{d.words || 0}</dd></div>
         </dl>
         {d.decided && d.status === 'decided' && <p class="aside-note">{d.decided.name} marked it decided {ago(d.decided.at)}.</p>}
+        {d.source && d.source.kind === 'discord' && <p class="aside-note">{d.source.checked
+          ? <>Checked by {d.source.checked.name}, <time dateTime={d.source.checked.at} title={new Date(d.source.checked.at).toLocaleString()}>{ago(d.source.checked.at)}</time>.</>
+          : 'Written from messages in #updates on Discord. Nobody has checked it yet.'}</p>}
         {d.archived && <p class="aside-note">Archived docs only show in Notes when Archived is checked.</p>}
         <p><button type="button" class="btn sm" onClick={onEdit}>Edit the details</button></p>
       </section>
@@ -771,7 +808,7 @@ export function DocPage({ id, mode }) {
           </div>
           {editing ? <TitleField d={d} onDone={() => ta.current && ta.current.focus()} /> : <h1 id="doc-title">{d.title}</h1>}
           <div class="sheet-meta">
-            <TeamTags ids={d.teams} link />
+            <TeamTags ids={d.teams} link none={d.source ? 'No team yet' : undefined} />
             <span>{editedLine(d)}</span>
             {d.archived && <Lockup state="archived">Archived</Lockup>}
             <button type="button" class="btn text sm more-btn" aria-expanded={more} aria-controls="doc-details" onClick={() => setMore(!more)}>
@@ -779,6 +816,7 @@ export function DocPage({ id, mode }) {
             </button>
           </div>
           {more && <DocDetails d={d} onEdit={() => setDetails(true)} />}
+          {d.source && d.source.kind === 'discord' && <CheckStrip key={d.id} d={d} />}
           {STATUS[d.kind] && <div class="doc-strip">
             <StatusPick d={d} />
             {pub ? <Lockup state={pub[0]}>{pub[1]}</Lockup> : canPublish && <button type="button" class="btn text sm" onClick={openPublish}>Publish to the repo</button>}

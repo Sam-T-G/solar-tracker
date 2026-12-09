@@ -1,8 +1,9 @@
 // The inbox (mentions, requests for your teams, replies, decisions) and the profile page.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useApp, href, useArrived } from './state.jsx';
-import { Avatar, Empty, TeamPicker, TeamGlyph, ICON, team, useAct, ActNote, BusyLabel } from './ui.jsx';
+import { Avatar, Empty, TeamPicker, TeamGlyph, Lockup, ICON, team, useAct, ActNote, BusyLabel } from './ui.jsx';
 import { mintAgentToken } from './net.js';
+import { setupOf, botOn, summaryLine, teamChannelsSays, errorNow } from './discord.js';
 import { ago, plural, dayLabel, mdInline, themeChoice, switchTheme } from './util.js';
 
 // What each kind of inbox item says after the sender's name, and the small mark on their face.
@@ -150,10 +151,43 @@ export function MePage() {
           </div>
         )}
       </section>
-      <section class="me-sec" aria-labelledby="discord-h">
-        <h2 id="discord-h">Discord</h2>
-        <p class="hint">{app.project.discord ? 'New requests, decisions, @mentions, and published docs also post in the club Discord channel, without pinging anyone.' : 'Posting to Discord is off. A project admin turns it on by giving the relay a Discord webhook.'}</p>
-      </section>
+      <DiscordSec app={app} />
     </main>
+  );
+}
+
+// ---------- Discord: what the relay has set up for this project (discord.js reads GET /api/p/<project>),
+// and how the last read of #updates went (index meta discord: { lastSync, lastSyncResult, lastError,
+// lastErrorAt }). Admins see each piece; everyone else sees one line.
+const PIECES = [['bot', 'Bot'], ['channels', 'Channels'], ['syncKey', 'Sync key'], ['ai', 'Claude API key']];
+const count = (v) => (Array.isArray(v) ? v.length : Number(v) || 0);
+function syncSays(r) {
+  if (!r || typeof r !== 'object') return '';
+  if (r.error && !count(r.filed)) return `stopped: ${r.error}`;
+  const read = count(r.read), filed = count(r.filed), drafts = count(r.teams), skipped = count(r.skipped);
+  if (!read) return 'no new messages';
+  return `${plural(read, 'new message')}, ${filed} filed into ${plural(drafts, 'draft')}${skipped ? `, ${skipped} left out (bot posts or off topic)` : ''}`;
+}
+function DiscordSec({ app }) {
+  const cfg = setupOf(app.project);
+  if (cfg === null) return null;
+  const line = summaryLine(cfg);
+  const m = (app.ix.meta && app.ix.meta.discord) || {};
+  const admin = typeof cfg === 'object' && app.me.admin;
+  const missing = admin && PIECES.some(([k]) => !cfg[k]);
+  return (
+    <section class="me-sec" aria-labelledby="discord-h">
+      <h2 id="discord-h">Discord</h2>
+      <p class="hint">{line}</p>
+      {admin && <>
+        <dl class="facts discord-facts">
+          {PIECES.map(([k, label]) => <div key={k}><dt>{label}</dt><dd><Lockup state={cfg[k] ? 'done' : 'open'}>{cfg[k] ? 'Set up' : 'Not set up'}</Lockup></dd></div>)}
+          <div><dt>Last read of #updates</dt><dd>{m.lastSync ? <><time dateTime={m.lastSync} title={new Date(m.lastSync).toLocaleString()}>{ago(m.lastSync)}</time>{syncSays(m.lastSyncResult) ? `: ${syncSays(m.lastSyncResult)}` : ''}</> : <span class="placeholder">Not yet</span>}</dd></div>
+          {botOn(cfg) && <div><dt>Team channels</dt><dd>{teamChannelsSays(app.project, cfg)}</dd></div>}
+          {errorNow(m) && <div><dt>Last error</dt><dd><Lockup state="fail">{m.lastError}{m.lastErrorAt && <> <time class="quiet" dateTime={m.lastErrorAt} title={new Date(m.lastErrorAt).toLocaleString()}>{ago(m.lastErrorAt)}</time></>}</Lockup></dd></div>}
+        </dl>
+        {missing && <p class="hint">To set up a missing piece, follow "Set up the Discord bot" in PORTAL.md in the relay's repo.</p>}
+      </>}
+    </section>
   );
 }

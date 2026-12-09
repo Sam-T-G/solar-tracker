@@ -16,10 +16,16 @@ fi
 [ -n "$ADMINS" ] || { echo "Set ADMINS to the admin emails (comma separated) for the first deploy." >&2; exit 1; }
 ENVS="ADMINS=$ADMINS"
 SECRETS="SESSION_SECRET=review-session-secret:latest"
-# Project portals: people's keys come from their own secret (PORTAL.md), and Discord posts happen only if
-# the webhook secret exists.
-if gcloud secrets describe portal-key-secret --project "$PROJECT" >/dev/null 2>&1; then SECRETS="$SECRETS,PORTAL_KEY_SECRET=portal-key-secret:latest"; fi
-if gcloud secrets describe discord-webhook-solar --project "$PROJECT" >/dev/null 2>&1; then SECRETS="$SECRETS,DISCORD_WEBHOOK_SOLAR=discord-webhook-solar:latest"; fi
+# Project portals: people's keys come from their own secret (PORTAL.md). Each Discord piece is mounted only
+# if its secret exists (PORTAL.md "Set up the Discord bot"): the old webhook, the bot token, the channel
+# ids, the key Cloud Scheduler sends to /discord/sync, and the Anthropic key that sorts #updates.
+mount() { if gcloud secrets describe "$2" --project "$PROJECT" >/dev/null 2>&1; then SECRETS="$SECRETS,$1=$2:latest"; fi; }
+mount PORTAL_KEY_SECRET portal-key-secret
+mount DISCORD_WEBHOOK_SOLAR discord-webhook-solar
+mount DISCORD_BOT_SOLAR discord-bot-solar
+mount DISCORD_CHANNELS_SOLAR discord-channels-solar
+mount DISCORD_SYNC_KEY_SOLAR discord-sync-key-solar
+mount ANTHROPIC_API_KEY anthropic-api-key
 ENVFLAG="--update-env-vars=$ENVS --set-secrets=$SECRETS"
 node test.mjs && node test-v2.mjs && node test-portal.mjs  # local checks first
 gcloud run deploy deck-relay --project "$PROJECT" --region "$REGION" --source . \

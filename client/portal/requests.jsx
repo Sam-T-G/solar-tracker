@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { useApp, useTyping, useArrived, liveWith, href, go } from './state.jsx';
 import { Avatar, Who, TeamGlyph, TeamPicker, Dialog, Empty, Composer, Lockup, Options, PageHere, TypingLine, useAct, ActNote, BusyLabel, ICON, team, arrivedClass } from './ui.jsx';
 import { mentionables } from './chat.jsx';
+import { requestLine } from './discord.js';
 import { ago, dateLabel, daysUntil, mdBlock, plural } from './util.js';
 
 const STATUS = { open: ['open', 'Open'], claimed: ['claimed', 'In progress'], resolved: ['done', 'Resolved'] };
@@ -51,7 +52,7 @@ export function NewRequestDialog({ open, onClose, to: to0 }) {
           </div>
           <label class="field"><span>Asking for</span><select value={from} onChange={(e) => setFrom(e.currentTarget.value)}><option value="">No team, just me</option>{app.project.teams.filter((t) => t.id !== to).map((t) => <option key={t.id} value={t.id}>{t.name}{app.myTeams.includes(t.id) ? ' (yours)' : ''}</option>)}</select></label>
         </div>
-        <p class="hint">{to ? `Everyone on ${team(app, to).name}` : 'Everyone on the team you pick'} gets it in their inbox{app.project.discord ? ', and it goes in the club Discord channel' : ''}.</p>
+        <p class="hint">{to ? `Everyone on ${team(app, to).name}` : 'Everyone on the team you pick'} gets it in their inbox{requestLine(app.project, to)}.</p>
         <div class="form-actions"><button type="button" class="btn text" onClick={onClose}>Cancel</button><button type="submit" class="btn primary" disabled={st.s === 'busy' || !to || to === from || !title.trim()}><BusyLabel busy={st.s === 'busy'} idle="Send the request" doing="Sending…" /></button></div>
         <ActNote st={st} />
       </form>

@@ -25,6 +25,7 @@ import * as portalMcp from './lib/portalmcp.mjs';
 import * as projects from './lib/projects.mjs';
 import { mayOpen } from './lib/portaldoc.mjs';
 import { join, flushAll } from './lib/rooms.mjs';
+import { drain as drainDiscord } from './lib/discord.mjs';
 import { pages as makePages } from './lib/pages.mjs';
 import { readFileSync, existsSync } from 'node:fs';
 
@@ -157,4 +158,5 @@ server.on('upgrade', async (req, socket, head) => {
 });
 
 server.listen(PORT, () => console.log(`deck-relay on :${PORT}`));
-for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { server.close(); Promise.all([flushAll()]).finally(() => process.exit(0)); });
+// Cloud Run gives 10 seconds after SIGTERM: save the rooms and send any Discord alerts still queued.
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { server.close(); Promise.all([flushAll(), drainDiscord(null, 8000)]).finally(() => process.exit(0)); });
