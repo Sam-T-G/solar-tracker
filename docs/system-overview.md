@@ -16,11 +16,13 @@ flowchart LR
 
 | Part | Team |
 |---|---|
-| Light sensors and their wiring | Electrical |
-| Arduino code | Firmware |
-| Motor driver, motors, power supply, wiring | Electrical |
-| Mount, brackets, sensor holder | Mechanical |
-| Panel, where its power goes, and the tests | Systems |
+| Light sensors and their wiring | Circuitry |
+| Arduino code | Software |
+| Motor driver, motors, power supply, wiring | Circuitry |
+| Mount, brackets, sensor holder | CAD |
+| Panel and where its power goes | Circuitry |
+
+Each test in [testing/](testing/) is run by the teams whose parts it checks.
 
 ## Where two teams' work has to fit together
 
@@ -28,8 +30,8 @@ Most build problems show up where one team's part meets another's: a pin that mo
 
 | Where | Teams | Agreed numbers live in |
 |---|---|---|
-| Which sensor and motor goes on which Arduino pin | Firmware, Electrical | Pin map in [firmware/README.md](../firmware/README.md) |
-| Motor mounting holes, shaft size, and horn or coupler | Mechanical, Electrical | Motor datasheet in [electrical/datasheets.md](../electrical/datasheets.md), parts table in [mechanical/README.md](../mechanical/README.md) |
-| Panel size, weight, and mounting holes | Mechanical, Systems | Panel datasheet, parts table in [mechanical/README.md](../mechanical/README.md) |
-| Where the light sensors sit and which way each faces | Mechanical, Firmware | Pin map "Position on the mount" column in [firmware/README.md](../firmware/README.md) |
-| Supply voltages and current | Electrical, everyone | Power budget in [electrical/README.md](../electrical/README.md) |
+| Which sensor and motor goes on which Arduino pin | Software, Circuitry | Pin map in [software/firmware/README.md](../software/firmware/README.md) |
+| Motor mounting holes, shaft size, and horn or coupler | CAD, Circuitry | Motor datasheet in [circuitry/datasheets.md](../circuitry/datasheets.md), parts table in [cad/README.md](../cad/README.md) |
+| Panel size, weight, and mounting holes | CAD, Circuitry | Panel datasheet in [circuitry/datasheets.md](../circuitry/datasheets.md), parts table in [cad/README.md](../cad/README.md) |
+| Where the light sensors sit and which way each faces | CAD, Software | Pin map "Position on the mount" column in [software/firmware/README.md](../software/firmware/README.md) |
+| Supply voltages and current | Circuitry, everyone | Power budget in [circuitry/README.md](../circuitry/README.md) |

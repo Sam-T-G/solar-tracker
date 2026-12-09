@@ -23,7 +23,7 @@ jobs:
             | awk '/^### Team[[:space:]]*$/ {f=1; next} /^### / {f=0} f' \
             | tr ',' '\n' \
             | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' \
-            | { grep -E '^(Firmware|Electrical|Mechanical|Systems)$' || true; } \
+            | { grep -E '^(Software|Circuitry|CAD)$' || true; } \
             | while read -r team; do
                 label="team: $(printf '%s' "$team" | tr '[:upper:]' '[:lower:]')"
                 echo "Adding label: $label"

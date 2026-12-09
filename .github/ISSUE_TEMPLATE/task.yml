@@ -8,10 +8,9 @@ body:
       description: Which team does this? Pick more than one if it's shared. The team label gets added automatically.
       multiple: true
       options:
-        - Firmware
-        - Electrical
-        - Mechanical
-        - Systems
+        - Software
+        - Circuitry
+        - CAD
     validations:
       required: true
   - type: textarea

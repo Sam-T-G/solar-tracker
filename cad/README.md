@@ -1,6 +1,6 @@
-# Mechanical
+# CAD
 
-CAD files and 3D printed parts for the mount.
+The CAD team's files and 3D printed parts for the mount.
 
 CAD tool: [TBD]. The whole team should use one tool so everyone can open each other's files.
 

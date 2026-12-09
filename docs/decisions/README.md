@@ -11,8 +11,8 @@ The design choices the club has made: what the options were, what we picked, and
 
 | Decision | Teams | Issue | File |
 |---|---|---|---|
-| One axis or two | Systems, Mechanical | [#1](https://github.com/Sam-T-G/solar-tracker/issues/1) | [TBD] |
-| Servo or stepper motors | Electrical, Mechanical | [#2](https://github.com/Sam-T-G/solar-tracker/issues/2) | [TBD] |
-| Light sensors, sun position math, or both | Firmware, Systems | [#3](https://github.com/Sam-T-G/solar-tracker/issues/3) | [TBD] |
-| Which Arduino board | Firmware, Electrical | [#4](https://github.com/Sam-T-G/solar-tracker/issues/4) | [TBD] |
-| Which CAD tool | Mechanical | [#5](https://github.com/Sam-T-G/solar-tracker/issues/5) | [TBD] |
+| One axis or two | CAD, Circuitry, Software | [#1](https://github.com/Sam-T-G/solar-tracker/issues/1) | [TBD] |
+| Servo or stepper motors | Circuitry, CAD | [#2](https://github.com/Sam-T-G/solar-tracker/issues/2) | [TBD] |
+| Light sensors, sun position math, or both | Software, Circuitry | [#3](https://github.com/Sam-T-G/solar-tracker/issues/3) | [TBD] |
+| Which Arduino board | Software, Circuitry | [#4](https://github.com/Sam-T-G/solar-tracker/issues/4) | [TBD] |
+| Which CAD tool | CAD | [#5](https://github.com/Sam-T-G/solar-tracker/issues/5) | [TBD] |

@@ -1,3 +1,3 @@
 id,name,qty,team,supplier,link,unit_cost_usd,status,notes
-P-001,Arduino board [TBD model],1,firmware,[TBD],[TBD],[TBD],need,
-P-002,Solar panel [TBD size and watts],1,systems,[TBD],[TBD],[TBD],need,
+P-001,Arduino board [TBD model],1,software,[TBD],[TBD],[TBD],need,
+P-002,Solar panel [TBD size and watts],1,circuitry,[TBD],[TBD],[TBD],need,

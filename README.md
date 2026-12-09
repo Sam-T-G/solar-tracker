@@ -8,9 +8,11 @@ Club project: an Arduino reads light sensors and turns a solar panel toward the 
 
 ```
 solar-tracker/
-├── firmware/                 Arduino code
-├── electrical/               schematics, wiring diagrams, power budget, datasheet links
-├── mechanical/               CAD source files, STL and STEP exports, print settings
+├── software/
+│   ├── firmware/             Arduino code
+│   └── portal-relay/         the code that runs the team portal (the club relay server and the portal app)
+├── circuitry/                schematics, wiring diagrams, power budget, datasheet links
+├── cad/                      CAD source files, STL and STEP exports, print settings
 ├── bom/                      parts list: part IDs, quantities, costs, where to buy
 ├── docs/
 │   ├── requirements.md       what the tracker has to do and how we test it
@@ -19,7 +21,6 @@ solar-tracker/
 │   └── testing/              finished test records (published from the portal) and logged data
 ├── portal/                   the page for the team portal (GitHub Pages)
 ├── scripts/publish.mjs       copies decided decisions and test records from the portal into docs/
-├── software/portal-relay/    the code that runs the team portal (the club relay server and the portal app)
 └── .github/                  issue forms, pull request checklist, automatic checks
 ```
 
@@ -27,12 +28,11 @@ solar-tracker/
 
 | Team | Works in | GitHub label | Lead |
 |---|---|---|---|
-| Firmware | `firmware/` | `team: firmware` | [TBD] |
-| Electrical | `electrical/` | `team: electrical` | [TBD] |
-| Mechanical | `mechanical/`, `bom/` | `team: mechanical` | [TBD] |
-| Systems | `docs/requirements.md`, `docs/system-overview.md`, `docs/testing/` | `team: systems` | [TBD] |
+| Software | `software/` | `team: software` | [TBD] |
+| Circuitry | `circuitry/` | `team: circuitry` | [TBD] |
+| CAD | `cad/` | `team: cad` | [TBD] |
 
-The Systems team writes the requirements, puts the firmware, wiring, and printed parts together into one tracker, and runs the tests.
+You can be on more than one team. CAD and Circuitry share `bom/`: each team adds the parts it picks. `docs/` holds the requirements, system overview, decisions, and test records for the whole tracker, and no single team owns it. Requirements, putting the tracker together, and tests go to the teams whose parts they involve: the light sensor bench test is Software and Circuitry, and fitting the panel to the mount is CAD and Circuitry.
 
 ## How we track work
 
@@ -53,7 +53,7 @@ The Systems team writes the requirements, puts the firmware, wiring, and printed
    git clone https://github.com/Sam-T-G/solar-tracker.git
    ```
 2. Read [CONTRIBUTING.md](CONTRIBUTING.md) for how to name branches and commits and where files go.
-3. Firmware: open `firmware/solar_tracker/solar_tracker.ino` in the Arduino IDE. Setup and the first bench test are in [firmware/README.md](firmware/README.md).
+3. Arduino code: open `software/firmware/solar_tracker/solar_tracker.ino` in the Arduino IDE. Setup and the first bench test are in [software/firmware/README.md](software/firmware/README.md).
 
 ## License
 

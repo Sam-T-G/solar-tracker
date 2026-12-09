@@ -1,7 +1,7 @@
 // Solar tracker firmware.
 //
 // Right now this is the first bench test: it reads each light sensor in config.h
-// and prints one CSV line per reading, so the Firmware and Electrical teams can
+// and prints one CSV line per reading, so the Software and Circuitry teams can
 // check the wiring before any motors are connected.
 //
 // Output (Serial Monitor at SERIAL_BAUD):

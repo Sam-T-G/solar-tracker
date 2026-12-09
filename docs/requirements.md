@@ -1,6 +1,6 @@
 # Requirements
 
-What the tracker has to do, and how we'll test it. The Systems team keeps this file up to date. When a `[TBD]` gets filled by picking between options, write it up as a Decision in the [portal](https://sam-t-g.github.io/solar-tracker/#/decisions), and link the published file in [decisions/](decisions/) here.
+What the tracker has to do, and how we'll test it. No single team owns this file: each team keeps the rows about its own parts up to date. When a `[TBD]` gets filled by picking between options, write it up as a Decision in the [portal](https://sam-t-g.github.io/solar-tracker/#/decisions), and link the published file in [decisions/](decisions/) here.
 
 ## Basics
 

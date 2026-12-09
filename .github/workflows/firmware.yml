@@ -1,18 +1,18 @@
-# Compiles the Arduino sketch on every push to main and every pull request that changes firmware/.
+# Compiles the Arduino sketch on every push to main and every pull request that changes software/firmware/.
 name: Firmware build
 
 on:
   push:
     branches: [main]
-    paths: ["firmware/**", ".github/workflows/firmware.yml"]
+    paths: ["software/firmware/**", ".github/workflows/firmware.yml"]
   pull_request:
-    paths: ["firmware/**", ".github/workflows/firmware.yml"]
+    paths: ["software/firmware/**", ".github/workflows/firmware.yml"]
 
 permissions:
   contents: read
 
 env:
-  # Board to compile for. Change this if the team switches boards (see firmware/README.md).
+  # Board to compile for. Change this if the team switches boards (see software/firmware/README.md).
   FQBN: arduino:avr:uno
 
 jobs:
@@ -26,4 +26,4 @@ jobs:
           arduino-cli core update-index
           arduino-cli core install "${FQBN%:*}"
       - name: Compile the sketch
-        run: arduino-cli compile --fqbn "$FQBN" --warnings all firmware/solar_tracker
+        run: arduino-cli compile --fqbn "$FQBN" --warnings all software/firmware/solar_tracker

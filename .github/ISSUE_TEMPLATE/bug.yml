@@ -9,10 +9,9 @@ body:
       description: Which team's part is broken? The team label gets added automatically.
       multiple: true
       options:
-        - Firmware
-        - Electrical
-        - Mechanical
-        - Systems
+        - Software
+        - Circuitry
+        - CAD
     validations:
       required: true
   - type: textarea

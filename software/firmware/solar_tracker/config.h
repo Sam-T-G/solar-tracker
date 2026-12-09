@@ -1,6 +1,6 @@
 // Pin numbers and timing for the solar tracker.
 // Change pins here, never in the .ino. When a pin changes, update the pin map in
-// firmware/README.md and the wiring diagram in electrical/wiring/ in the same commit.
+// software/firmware/README.md and the wiring diagram in circuitry/wiring/ in the same commit.
 #pragma once
 
 #include <Arduino.h>

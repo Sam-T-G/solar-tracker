@@ -9,10 +9,9 @@ body:
       description: Which teams does this choice affect? The team labels get added automatically.
       multiple: true
       options:
-        - Firmware
-        - Electrical
-        - Mechanical
-        - Systems
+        - Software
+        - Circuitry
+        - CAD
     validations:
       required: true
   - type: textarea

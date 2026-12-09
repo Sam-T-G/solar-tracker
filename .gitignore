@@ -9,7 +9,7 @@ build/
 .pio/
 
 # Wi-Fi logins and keys for the board (see CONTRIBUTING.md)
-firmware/**/secrets.h
+software/firmware/**/secrets.h
 
 # KiCad backups, caches, and per-user settings
 *-backups/
