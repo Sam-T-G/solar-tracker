@@ -6,7 +6,7 @@ CAD tool: [TBD]. The whole team should use one tool so everyone can open each ot
 
 ## Folders
 
-- `cad/`: source files, one folder per part, named by part ID: `cad/M-001-base-plate/`. If the CAD tool keeps files online (Onshape, Fusion), put the share link in the parts table below and still commit a STEP export at each revision, so we still have the part if someone loses access to the account.
+- `source/`: source files, one folder per part, named by part ID: `source/M-001-base-plate/`. If the CAD tool keeps files online (Onshape, Fusion), put the share link in the parts table below and still commit a STEP export at each revision, so we still have the part if someone loses access to the account.
 - `exports/`: files for printing and sharing. STL for the slicer, STEP for other CAD tools, and the slicer project (`.3mf`) so the next person prints with the same settings.
 
 ## File names and revisions
