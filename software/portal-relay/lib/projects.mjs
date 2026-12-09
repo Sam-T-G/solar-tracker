@@ -28,7 +28,12 @@ export const PROJECTS = {
       { id: 'mechanical', name: 'Mechanical', label: 'team: mechanical', color: '#9A3A86', owns: 'CAD and printed parts' },
       { id: 'systems', name: 'Systems', label: 'team: systems', color: '#4B4FC4', owns: 'Requirements, integration, testing' },
     ],
-    // A Discord channel webhook URL, from Secret Manager (deploy.sh). Unset: nothing is posted.
+    // Discord (PORTAL.md "Discord"), each from Secret Manager through deploy.sh, each optional:
+    // the bot token, the channel ids as JSON ({guild, updates, all, teams: {<team>: id}}), and the key
+    // Cloud Scheduler sends to /discord/sync. Without the bot, alerts go to the old webhook if it's set.
+    discordBotEnv: 'DISCORD_BOT_SOLAR',
+    discordChannelsEnv: 'DISCORD_CHANNELS_SOLAR',
+    discordSyncKeyEnv: 'DISCORD_SYNC_KEY_SOLAR',
     discordEnv: 'DISCORD_WEBHOOK_SOLAR',
   },
 };

@@ -12,11 +12,14 @@
 //   GET  /api/p/<project>/me                your own inbox and read markers
 //   POST /api/p/<project>/file?doc=&name=&caption=&w=&h=   the raw bytes of a photo or file for a doc
 //   GET  /api/p/<project>/file/<doc>/<file> the file's bytes (members only, like everything else here)
+//   POST /api/p/<project>/discord/sync      Cloud Scheduler: read #updates into drafts (X-Sync-Key, no Bearer)
+import { timingSafeEqual, createHash } from 'node:crypto';
 import * as auth from './auth.mjs';
 import * as P from './projects.mjs';
 import * as D from './portaldoc.mjs';
 import * as github from './github.mjs';
 import * as discord from './discord.mjs';
+import * as intake from './intake.mjs';
 import * as files from './files.mjs';
 
 const MAX_BODY = 262144;
@@ -31,7 +34,7 @@ function body(req) {
 }
 
 export function publicProject(p) {
-  return { id: p.id, club: p.club, name: p.name, repo: p.repo, site: p.site, board: p.board, teams: p.teams, kinds: P.KINDS, reactions: D.REACTIONS, discord: discord.enabled(p), timeZone: p.timeZone, place: p.place || null, month: P.monthOf(p), today: P.today(p) };
+  return { id: p.id, club: p.club, name: p.name, repo: p.repo, site: p.site, board: p.board, teams: p.teams, kinds: P.KINDS, reactions: D.REACTIONS, discord: discord.enabled(p), discordSetup: discord.setup(p), timeZone: p.timeZone, place: p.place || null, month: P.monthOf(p), today: P.today(p) };
 }
 
 // Uploads stream through: at most a few at once on this instance, each counted as it passes, so a
@@ -99,12 +102,29 @@ async function download(p, req, res, docId, fileId) {
   got.stream.pipe(res);
 }
 
+// The scheduler's sync call: its own shared key (compared in constant time), never a member's token.
+const digest = (s) => createHash('sha256').update(String(s)).digest();
+async function discordSync(p, req, res) {
+  req.resume();
+  const key = discord.syncKey(p);
+  if (!key) { json(res, 503, { error: 'the Discord sync key is not set' }); return; }
+  if (!timingSafeEqual(digest(req.headers['x-sync-key'] || ''), digest(key))) { json(res, 401, { error: 'wrong sync key' }); return; }
+  if (!discord.botReady(p)) { json(res, 503, { error: 'the Discord bot is not set up (token and channel ids)' }); return; }
+  if (intake.busy(p)) { json(res, 409, { error: 'a sync is already running' }); return; }
+  const out = await intake.sync(p);
+  json(res, 200, out);
+}
+
 export async function handle(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean);
   if (parts[0] !== 'api' || parts[1] !== 'p') return false;
   try {
     const p = P.project(parts[2] || '');
     if (!p) { json(res, 404, { error: 'no such project' }); return true; }
+    if (parts[3] === 'discord' && parts[4] === 'sync' && parts.length === 5) {
+      if (req.method !== 'POST') { json(res, 405, { error: 'method not allowed' }); return true; }
+      await discordSync(p, req, res); return true;
+    }
     const who = await auth.identify(auth.tokenFrom(req, url));
     if (!who) { json(res, 401, { error: 'sign in first (a session or agent token)' }); return true; }
     if (!who.clubs.includes(p.club)) { json(res, 403, { error: `${who.name} is not on the ${p.name} member list. Ask an admin to add you.` }); return true; }

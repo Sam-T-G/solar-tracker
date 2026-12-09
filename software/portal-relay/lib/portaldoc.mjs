@@ -24,6 +24,9 @@ const newId = () => randomBytes(9).toString('hex').slice(0, 12);
 const clean = (s, max) => String(s ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').slice(0, max);
 const line = (s, max) => clean(s, max).replace(/\s+/g, ' ').trim();
 export const keyOf = P.keyOf;
+// The #updates intake writes as this agent (intake.mjs botWho). Nobody reads its inbox, so nothing is
+// delivered to it.
+export const botEmail = (p) => `discord-bot@${p.club}.invalid`;
 export const author = (who) => ({ key: keyOf(who.email), name: who.name, via: who.via, label: who.label || '' });
 
 export const LIMITS = { title: 140, status: 280, summary: 600, message: 4000, text: 4000, body: 200000, inbox: 60, replies: 100, comments: 300, docs: 3000, requests: 1500, files: 40, caption: 280, projectFileBytes: Number(process.env.PORTAL_FILE_BUDGET) || 5 * 1024 ** 3, chanBytes: 600000, indexBytes: 600000, cmtBytes: 600000, docBytes: Number(process.env.PORTAL_DOC_MAX_BYTES) || 500000 };
@@ -63,6 +66,7 @@ function teamList(p, arr, { min = 0 } = {}) {
 const teamName = (p, id) => (p.teams.find((t) => t.id === id) || { name: id }).name;
 const membersOf = (ix, team) => { const out = []; ix.people.forEach((v, k) => { if (v && (v.teams || []).includes(team)) out.push(k); }); return out; };
 const link = (p, route) => p.site + '#/' + route;
+const monthDay = (ymd) => new Date(ymd + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 // A doc's first words for lists: one sentence per line, so list items don't run together. Headings,
 // tables, pictures, link targets, list and checkbox marks, and labels nobody filled in are left out,
 // so a template nobody has written in yet comes out empty.
@@ -75,18 +79,36 @@ function excerptOf(md, n = 180) {
     .filter(Boolean).map((l) => (/[.!?:;,]$/.test(l) ? l : l + '.')).join(' ').slice(0, n);
 }
 const wordsOf = (md) => (md.match(/[A-Za-z0-9][\w'.-]*/g) || []).length;
+// A Discord draft's text for its excerpt and word count: without the From Discord links at the bottom.
+const shown = (md, d) => { if (!d || !d.source) return md; const i = md.lastIndexOf('\n## From Discord\n'); return i >= 0 ? md.slice(0, i) : md; };
 
 // Who a text mentions: @Name for anyone on the project (longest names first), @<team> for a team,
 // @everyone for all. Returns person keys.
-export function mentionsIn(p, ix, text) {
-  const keys = new Set(), lower = String(text).toLowerCase();
+export function mentionsIn(p, ix, text) { return mentionParts(p, ix, text).keys; }
+// The same, split for Discord: person keys, the teams mentioned with @<team>, and whether anyone was
+// named (@Name or @everyone), which also sends the alert to the shared channel.
+export function mentionParts(p, ix, text) {
+  const keys = new Set(), teams = [], named = [], lower = String(text).toLowerCase();
+  let everyone = false;
   const at = (word) => { let i = lower.indexOf('@' + word); while (i >= 0) { const next = lower[i + 1 + word.length]; if (next === undefined || !/[\p{L}\p{N}_]/u.test(next)) return true; i = lower.indexOf('@' + word, i + 1); } return false; };
   const people = []; ix.people.forEach((v, k) => { if (v && v.name) people.push([k, v.name.toLowerCase()]); });
   people.sort((a, b) => b[1].length - a[1].length);
-  for (const [k, name] of people) if (at(name)) keys.add(k);
-  for (const t of p.teams) if (at(t.id) || at(t.name.toLowerCase())) membersOf(ix, t.id).forEach((k) => keys.add(k));
-  if (at('everyone')) ix.people.forEach((_, k) => keys.add(k));
-  return [...keys];
+  for (const [k, name] of people) if (at(name)) { keys.add(k); named.push(k); }
+  for (const t of p.teams) if (at(t.id) || at(t.name.toLowerCase())) { teams.push(t.id); membersOf(ix, t.id).forEach((k) => keys.add(k)); }
+  if (at('everyone')) { everyone = true; ix.people.forEach((_, k) => keys.add(k)); }
+  return { keys: [...keys], teams, people: named, everyone, named: everyone || named.length > 0 };
+}
+// A mention alert: to each mentioned team's channel, and to the shared channel when someone is named.
+// Who an alert says was mentioned: the people named, then @Team, then @everyone.
+function whoMentioned(p, ix, mp) {
+  const list = [];
+  if (mp.people.length && !mp.everyone) list.push(names(ix, mp.people));
+  list.push(...mp.teams.map((t) => teamName(p, t)));
+  if (mp.everyone) list.push('everyone');
+  return list.join(', ') || 'someone';
+}
+function mentionAlert(p, mp, text) {
+  if (mp.keys.length || mp.teams.length) discord.notify(p, { teams: mp.teams, all: mp.named || !mp.teams.length, text });
 }
 
 // Inbox items go to each person once, never to whoever caused them. They are queued during a change
@@ -96,7 +118,9 @@ function notify(ix, keys, me, item) {
   for (const k of new Set(keys)) if (k && k !== me && /^[0-9a-f]{16}$/.test(k)) ix.out.push([k, full]);
 }
 async function deliver(p, ix) {
+  const bot = keyOf(botEmail(p));
   for (const [k, item] of ix.out.splice(0)) {
+    if (k === bot) continue;
     try {
       const r = await meRoom(p, k), m = r.doc.getMap('me');
       r.doc.transact(() => m.set('items', [item, ...(m.get('items') || [])].slice(0, LIMITS.inbox)), { portal: true });
@@ -133,6 +157,10 @@ function teamStatus(p, ix, who, b) {
   const prev = ix.teams.get(team) || {};
   const entry = { now: b.now === undefined ? prev.now || '' : line(b.now, LIMITS.status), blocked: b.blocked === undefined ? prev.blocked || '' : line(b.blocked, LIMITS.status), at: now(), by: author(who) };
   tx(ix.doc, who, () => ix.teams.set(team, entry));
+  const said = [];
+  if (entry.now !== (prev.now || '')) said.push(entry.now ? `Working on: ${entry.now}` : `Cleared what ${teamName(p, team)} is working on.`);
+  if (entry.blocked !== (prev.blocked || '')) said.push(entry.blocked ? `Blocked on: ${entry.blocked}` : 'No longer blocked.');
+  if (said.length) discord.notify(p, { teams: [team], text: `**${entry.by.name}** updated the ${teamName(p, team)} status. ${said.join(' ')}\n<${link(p, 'team/' + team)}>` });
   return { team, ...entry };
 }
 
@@ -146,7 +174,7 @@ function meta(p, ix, who, b) {
   return ix.meta.toJSON();
 }
 
-async function docCreate(p, ix, who, b) {
+async function docCreate(p, ix, who, b, internal = {}) {
   const kind = String(b.kind || 'doc');
   if (!P.KINDS[kind]) fail(`kind is one of ${Object.keys(P.KINDS).join(', ')}`);
   if (ix.docs.size >= LIMITS.docs) fail('this project has too many docs; archive some first');
@@ -157,14 +185,20 @@ async function docCreate(p, ix, who, b) {
   const issue = b.issue ? Math.max(0, parseInt(b.issue, 10) || 0) || null : null;
   const body = clean(b.body === undefined ? TEMPLATES[kind] : b.body, LIMITS.body);
   const id = newId(), a = author(who), at = now();
-  const entry = { id, kind, title, teams, date, status: (DOC_STATUS[kind] || [''])[0], issue, author: a, created: at, updated: at, updatedBy: { name: a.name, via: a.via }, excerpt: excerptOf(body), words: wordsOf(body), comments: 0, publish: null, decided: null, archived: false };
+  const entry = { id, kind, title, teams, date, status: (DOC_STATUS[kind] || [''])[0], issue, author: a, created: at, updated: at, updatedBy: { name: a.name, via: a.via }, excerpt: excerptOf(shown(body, internal)), words: wordsOf(shown(body, internal)), comments: 0, publish: null, decided: null, archived: false };
+  // A draft the #updates intake wrote (intake.mjs): only the relay sets this, never a caller's body.
+  if (internal.source) entry.source = { kind: 'discord', checked: null };
   const r = await docRoom(p, id);
   tx(r.doc, who, () => r.doc.getText('body').insert(0, body));
   tx(ix.doc, who, () => ix.docs.set(id, entry));
-  if (kind === 'decision') discord.post(p, `**${a.name}** opened a decision${teams.length ? ` for ${teams.map((t) => teamName(p, t)).join(' and ')}` : ''}: **${title}**\n<${link(p, 'doc/' + id)}>`);
+  const forTeams = teams.length ? ` for ${teams.map((t) => teamName(p, t)).join(' and ')}` : '';
+  if (internal.source) { /* the intake posts its own "Draft from #updates ready to check" line */ }
+  else if (kind === 'decision') discord.notify(p, { teams, text: `**${a.name}** opened a decision${forTeams}: **${title}**\n<${link(p, 'doc/' + id)}>` });
+  else if (teams.length) discord.notify(p, { teams, text: `**${a.name}** added ${KIND_LINE[kind]}${forTeams}: **${title}**\n<${link(p, 'doc/' + id)}>` });
   return entry;
 }
 
+const KIND_LINE = { progress: 'a progress note', meeting: 'meeting notes', doc: 'a doc', test: 'a test record', decision: 'a decision' };
 function findDoc(ix, id) { const d = ix.docs.get(String(id || '')); if (!d) fail('no doc ' + id); return d; }
 
 function docUpdate(p, ix, who, b) {
@@ -174,11 +208,12 @@ function docUpdate(p, ix, who, b) {
   if (b.date !== undefined) { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.date))) fail('date looks like 2026-12-10'); next.date = String(b.date); }
   if (b.issue !== undefined) next.issue = b.issue ? Math.max(0, parseInt(b.issue, 10) || 0) || null : null;
   if (b.archived !== undefined) next.archived = !!b.archived;
-  let decidedNow = false;
+  let decidedNow = false, resultNow = null;
   if (b.status !== undefined) {
     const allowed = DOC_STATUS[d.kind];
     if (!allowed || !allowed.includes(b.status)) fail(allowed ? `status is one of ${allowed.join(', ')}` : `a ${P.KINDS[d.kind]} has no status`);
     next.status = b.status;
+    if (d.kind === 'test' && b.status !== d.status && (b.status === 'pass' || b.status === 'fail')) resultNow = b.status;
     if (d.kind === 'decision') { decidedNow = b.status === 'decided' && d.status !== 'decided'; next.decided = b.status === 'decided' ? (decidedNow ? { name: a.name, via: a.via, at: now() } : d.decided) : null; }
     if (d.publish && d.publish.state === 'ready' && !publishable(next)) next.publish = null;   // no longer final
   }
@@ -190,17 +225,37 @@ function docUpdate(p, ix, who, b) {
       notify(ix, [...keys], a.key, { kind: 'decided', from: a.name, text: `Decided: ${next.title}`, route: 'doc/' + d.id });
     }
   });
-  if (decidedNow) discord.post(p, `**${a.name}** marked a decision as decided: **${next.title}**\n<${link(p, 'doc/' + d.id)}>`);
+  if (decidedNow) discord.notify(p, { teams: next.teams, text: `**${a.name}** marked a decision as decided: **${next.title}**\n<${link(p, 'doc/' + d.id)}>` });
+  if (resultNow) discord.notify(p, { teams: next.teams, text: `**${a.name}** marked the test **${next.title}** as ${resultNow === 'pass' ? 'passed' : 'failed'}\n<${link(p, 'doc/' + d.id)}>` });
   return next;
 }
 
-async function docWrite(p, ix, who, b) {
+async function docWrite(p, ix, who, b, internal = {}) {
   const d = findDoc(ix, b.id), text = clean(b.text, LIMITS.body), a = author(who);
   const r = await docRoom(p, d.id), body = r.doc.getText('body');
-  tx(r.doc, who, () => (b.base === undefined ? setText(body, text) : mergeText(body, clean(b.base, LIMITS.body), text)));
+  tx(r.doc, who, () => {
+    if (b.base === undefined) return setText(body, text);
+    const base = clean(b.base, LIMITS.body);
+    // The intake merges line by line, so it never writes over a line someone typed while Claude worked,
+    // and only adds lines ('append'), so Claude can't drop or reword what anyone wrote in the draft.
+    if (internal.lines) return applyLines(body, mergeLines(base, body.toString(), text, { append: internal.lines === 'append' }));
+    return mergeText(body, base, text);
+  });
   const md = body.toString();
-  tx(ix.doc, who, () => ix.docs.set(d.id, { ...ix.docs.get(d.id), updated: now(), updatedBy: { name: a.name, via: a.via }, excerpt: excerptOf(md), words: wordsOf(md) }));
+  tx(ix.doc, who, () => ix.docs.set(d.id, { ...ix.docs.get(d.id), updated: now(), updatedBy: { name: a.name, via: a.via }, excerpt: excerptOf(shown(md, d)), words: wordsOf(shown(md, d)) }));
   return { id: d.id, length: md.length };
+}
+
+// A person marks a Discord draft as checked against the messages. Editing the text does not check it,
+// and agents can't: the point is that a person read it.
+function docCheck(p, ix, who, b) {
+  if (who.via !== 'person') fail('only a person can mark a draft checked');
+  const d = findDoc(ix, b.id), a = author(who);
+  if (!d.source || d.source.kind !== 'discord') fail('only drafts from Discord get checked');
+  if (d.source.checked) return d.source;
+  const next = { ...d, source: { ...d.source, checked: { name: a.name, at: now() } } };
+  tx(ix.doc, who, () => ix.docs.set(d.id, next));
+  return next.source;
 }
 
 async function docComment(p, ix, who, b) {
@@ -211,13 +266,13 @@ async function docComment(p, ix, who, b) {
   const c = { id: newId(), author: a, at: now(), text };
   const earlier = list.toArray().map((x) => x && x.author && x.author.key);
   tx(r.doc, who, () => list.push([c]));
-  const mentioned = mentionsIn(p, ix, text);
+  const mp = mentionParts(p, ix, text), mentioned = mp.keys;
   tx(ix.doc, who, () => {
     ix.docs.set(d.id, { ...ix.docs.get(d.id), comments: list.length });
     notify(ix, [d.author.key, ...earlier], a.key, { kind: 'comment', from: a.name, text: `On ${d.title}: ${short(text)}`, route: 'doc/' + d.id });
     notify(ix, mentioned, a.key, { kind: 'mention', from: a.name, text: `On ${d.title}: ${short(text)}`, route: 'doc/' + d.id });
   });
-  if (mentioned.length) discord.post(p, `**${a.name}** mentioned ${names(ix, mentioned)} on **${d.title}**: ${short(text, 300)}\n<${link(p, 'doc/' + d.id)}>`);
+  mentionAlert(p, mp, `**${a.name}** mentioned ${whoMentioned(p, ix, mp)} on **${d.title}**: ${short(text, 300)}\n<${link(p, 'doc/' + d.id)}>`);
   return c;
 }
 
@@ -296,7 +351,7 @@ function docPublished(p, ix, who, b) {
     ix.docs.set(d.id, next);
     notify(ix, [d.author.key], a.key, { kind: 'published', from: a.name, text: `Published to the repo: ${d.title}`, route: 'doc/' + d.id });
   });
-  discord.post(p, `Published to the repo: **${d.title}** <https://github.com/${p.repo}/blob/main/${path}>`);
+  discord.notify(p, { teams: d.teams, text: `Published to the repo: **${d.title}** <https://github.com/${p.repo}/blob/main/${path}>` });
   return next.publish;
 }
 
@@ -313,13 +368,14 @@ function requestCreate(p, ix, who, b) {
   if (!title) fail('say what you need in the title');
   const due = /^\d{4}-\d{2}-\d{2}$/.test(String(b.due || '')) ? String(b.due) : null;
   const q = { id: newId(), from, to, title, text, status: 'open', author: a, created: now(), updated: now(), due, claim: null, resolved: null, replies: [] };
-  const mentioned = mentionsIn(p, ix, title + '\n' + text);
+  const mp = mentionParts(p, ix, title + '\n' + text), mentioned = mp.keys;
   tx(ix.doc, who, () => {
     ix.requests.set(q.id, q);
     notify(ix, membersOf(ix, to), a.key, { kind: 'request', from: a.name, text: `${from ? teamName(p, from) + ' asks' : 'New request for'} ${teamName(p, to)}: ${title}`, route: 'request/' + q.id });
     notify(ix, mentioned, a.key, { kind: 'mention', from: a.name, text: `In a request: ${title}`, route: 'request/' + q.id });
   });
-  discord.post(p, `**${a.name}**${from ? ` (${teamName(p, from)})` : ''} asked **${teamName(p, to)}**: ${title}${due ? ` (by ${due})` : ''}\n<${link(p, 'request/' + q.id)}>`);
+  // To and From teams, and any team @mentioned in the title or text.
+  discord.notify(p, { teams: [to, from, ...mp.teams].filter(Boolean), text: `**${a.name}**${from ? ` (${teamName(p, from)})` : ''} asked **${teamName(p, to)}**: ${title}${due ? ` (needed by ${monthDay(due)})` : ''}\n<${link(p, 'request/' + q.id)}>` });
   return q;
 }
 function requestClaim(p, ix, who, b) {
@@ -330,6 +386,7 @@ function requestClaim(p, ix, who, b) {
     ix.requests.set(q.id, next);
     if (!b.release) notify(ix, [q.author.key], a.key, { kind: 'claimed', from: a.name, text: `${a.name} is working on: ${q.title}`, route: 'request/' + q.id });
   });
+  if (!b.release && !(q.claim && q.claim.key === a.key)) discord.notify(p, { teams: [q.to, q.from].filter(Boolean), text: `**${a.name}** took the request for ${teamName(p, q.to)}: **${q.title}**\n<${link(p, 'request/' + q.id)}>` });
   return next;
 }
 function requestResolve(p, ix, who, b) {
@@ -341,6 +398,7 @@ function requestResolve(p, ix, who, b) {
     ix.requests.set(q.id, next);
     notify(ix, [q.author.key, q.claim && q.claim.key], a.key, { kind: 'resolved', from: a.name, text: `Resolved: ${q.title}${note ? ' (' + short(note, 80) + ')' : ''}`, route: 'request/' + q.id });
   });
+  discord.notify(p, { teams: [q.to, q.from].filter(Boolean), text: `**${a.name}** resolved the request for ${teamName(p, q.to)}: **${q.title}**${note ? `. ${short(note, 300)}` : ''}${url ? ` <${url}>` : ''}\n<${link(p, 'request/' + q.id)}>` });
   return next;
 }
 function requestReopen(p, ix, who, b) {
@@ -355,13 +413,13 @@ function requestReply(p, ix, who, b) {
   if ((q.replies || []).length >= LIMITS.replies) fail('this request has too many replies');
   const reply = { id: newId(), author: a, at: now(), text };
   const next = { ...q, replies: [...(q.replies || []), reply], updated: now() };
-  const mentioned = mentionsIn(p, ix, text);
+  const mp = mentionParts(p, ix, text), mentioned = mp.keys;
   tx(ix.doc, who, () => {
     ix.requests.set(q.id, next);
     notify(ix, [q.author.key, q.claim && q.claim.key, ...(q.replies || []).map((r) => r.author.key)], a.key, { kind: 'reply', from: a.name, text: `On ${q.title}: ${short(text)}`, route: 'request/' + q.id });
     notify(ix, mentioned, a.key, { kind: 'mention', from: a.name, text: `On ${q.title}: ${short(text)}`, route: 'request/' + q.id });
   });
-  if (mentioned.length) discord.post(p, `**${a.name}** mentioned ${names(ix, mentioned)} on the request **${q.title}**: ${short(text, 300)}\n<${link(p, 'request/' + q.id)}>`);
+  mentionAlert(p, mp, `**${a.name}** mentioned ${whoMentioned(p, ix, mp)} on the request **${q.title}**: ${short(text, 300)}\n<${link(p, 'request/' + q.id)}>`);
   return reply;
 }
 
@@ -384,7 +442,7 @@ async function message(p, ix, who, b) {
     const src = (rm === month ? r : await chanRoom(p, channel, rm)).doc.getMap('messages').get(String(b.replyTo.id));
     if (src && !src.deleted) { replyTo = { id: src.id, month: rm, name: src.author.name, excerpt: short(src.text, 120) }; replyKey = src.author.key; }
   }
-  const mentions = mentionsIn(p, ix, text);
+  const mp = mentionParts(p, ix, text), mentions = mp.keys;
   const m = { id: newId(), author: a, at: now(), text, replyTo, mentions, edited: null, deleted: false, reactions: {} };
   tx(r.doc, who, () => msgs.set(m.id, m));
   const where = channel === 'all' ? 'Everyone' : teamName(p, channel);
@@ -394,7 +452,10 @@ async function message(p, ix, who, b) {
     notify(ix, mentions, a.key, { kind: 'mention', from: a.name, text: `In ${where}: ${short(text)}`, route: 'chat/' + channel + '/' + m.id });
     if (replyKey && !mentions.includes(replyKey)) notify(ix, [replyKey], a.key, { kind: 'reply', from: a.name, text: `Replied in ${where}: ${short(text)}`, route: 'chat/' + channel + '/' + m.id });
   });
-  if (mentions.length) discord.post(p, `**${a.name}** mentioned ${names(ix, mentions)} in ${where}: ${short(text, 300)}\n<${link(p, 'chat/' + channel)}>`);
+  // A team's chat goes to that team's channel (and to the shared one only when someone is named);
+  // in Everyone, only mentions are posted.
+  if (channel !== 'all') discord.notify(p, { teams: [channel, ...mp.teams], all: mp.named, text: `**${a.name}** in ${where}: ${short(text, 300)}\n<${link(p, 'chat/' + channel + '/' + m.id)}>` });
+  else mentionAlert(p, mp, `**${a.name}** mentioned ${whoMentioned(p, ix, mp)} in ${where}: ${short(text, 300)}\n<${link(p, 'chat/' + channel)}>`);
   return { ...m, month };
 }
 
@@ -444,14 +505,16 @@ function activity(p, ix, who, b) {
 
 const OPS = {
   profile, seen, team_status: teamStatus, meta,
-  doc_create: docCreate, doc_update: docUpdate, doc_write: docWrite, doc_comment: docComment, publish: docPublish, published: docPublished, file_remove: fileRemove, file_caption: fileCaption,
+  doc_create: docCreate, doc_update: docUpdate, doc_write: docWrite, doc_check: docCheck, doc_comment: docComment, publish: docPublish, published: docPublished, file_remove: fileRemove, file_caption: fileCaption,
   request_create: requestCreate, request_claim: requestClaim, request_resolve: requestResolve, request_reopen: requestReopen, request_reply: requestReply,
   message, message_edit: messageEdit, message_delete: messageDelete, react, activity,
 };
 export const OP_NAMES = Object.keys(OPS);
 
-// One entry point for the browser, REST, and MCP: { op, ... } -> result.
-export async function apply(p, who, b) {
+// One entry point for the browser, REST, and MCP: { op, ... } -> result. `internal` is only ever passed
+// by the relay's own code (intake.mjs): {source} marks a new doc as a Discord draft, {lines} merges a
+// doc_write line by line. HTTP and MCP never pass it.
+export async function apply(p, who, b, internal = {}) {
   const fn = OPS[String(b && b.op)];
   if (!fn) fail(`op is one of ${OP_NAMES.join(', ')}`);
   if (who.via === 'agent' && (b.op === 'profile' || b.op === 'seen')) fail('agents do not have a profile; they act for the person who connected them');
@@ -460,9 +523,74 @@ export async function apply(p, who, b) {
   // the index, so every change stops well before that.
   const size = bytes(ix.doc);
   if (size > LIMITS.indexBytes) { console.error(`PORTAL INDEX NEARLY FULL: ${p.id} is ${size} bytes; refusing ${b.op}`); fail('the project index is nearly full, so changes are paused; tell the project admin'); }
-  const out = await fn(p, ix, who, b);
+  const out = await fn(p, ix, who, b, internal);
   await deliver(p, ix);
   return out;
+}
+
+// ---------- Line merge for the intake: base is the text Claude read, cur the text now (people may have
+// typed meanwhile), next Claude's version. Claude's changed lines go in where nobody else changed
+// anything; where both changed the same lines, the person's lines stay and Claude's new lines go in
+// after them, so nothing anyone typed is lost.
+function hunks(A, B) {
+  let p = 0; while (p < A.length && p < B.length && A[p] === B[p]) p++;
+  let s = 0; while (s < A.length - p && s < B.length - p && A[A.length - 1 - s] === B[B.length - 1 - s]) s++;
+  const a = A.slice(p, A.length - s), b = B.slice(p, B.length - s), n = a.length, m = b.length;
+  if (!n && !m) return [];
+  if (n * m > 4e6) return [{ s: p, e: p + n, ins: b }];
+  const L = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = []; let h = null, i = 0, j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && a[i] === b[j]) { h = null; i++; j++; continue; }
+    if (!h) { h = { s: p + i, e: p + i, ins: [] }; out.push(h); }
+    if (j < m && (i === n || L[i][j + 1] >= L[i + 1][j])) { h.ins.push(b[j]); j++; } else { i++; h.e = p + i; }
+  }
+  return out;
+}
+//
+// With {append} (the intake) Claude only adds: every base line that has text stays, even where Claude's
+// version drops or rewords it, and Claude's new lines go in after it. Blank lines and empty "- " or
+// "- [ ] " items may go, and a line the text already has is never added twice.
+const emptyLine = (l) => !l.trim() || /^\s*[-*+]\s*(\[[ xX]?\])?\s*$/.test(l);
+export function mergeLines(base, cur, next, { append = false } = {}) {
+  if (cur === base && !append) return next;
+  const B0 = base.split('\n'), C = cur.split('\n'), have = new Set(C);
+  const G = hunks(B0, C).map((g) => ({ ...g, extra: [] }));
+  const edits = [...G];
+  for (let h of hunks(B0, next.split('\n'))) {
+    if (append) {
+      const keep = B0.slice(h.s, h.e).filter((l) => !emptyLine(l));
+      h = { ...h, ins: [...keep, ...h.ins.filter((l) => !(l.trim() && (have.has(l) || keep.includes(l))))] };
+    }
+    const hit = G.filter((g) => h.s <= g.e && g.s <= h.e);
+    if (!hit.length) { edits.push({ ...h, extra: [] }); continue; }
+    hit[hit.length - 1].extra.push(...h.ins.filter((l) => l.trim() && !have.has(l)));
+  }
+  edits.sort((x, y) => x.s - y.s || x.e - y.e);
+  const out = []; let at = 0;
+  for (const e of edits) { out.push(...B0.slice(at, e.s), ...e.ins, ...e.extra); at = Math.max(at, e.e); }
+  out.push(...B0.slice(at));
+  return out.join('\n');
+}
+// Change ytext to `next` with one small edit per changed run of lines, so carets elsewhere stay put.
+export function applyLines(ytext, next) {
+  const cur = ytext.toString();
+  if (cur === next) return;
+  const A = cur.split('\n'), off = [0];
+  for (const l of A) off.push(off[off.length - 1] + l.length + 1);   // line starts in cur + '\n'
+  for (const h of hunks(A, next.split('\n')).reverse()) {
+    let from = off[h.s], to = off[h.e], ins = h.ins.map((l) => l + '\n').join('');
+    // Worked out on cur + '\n'; a change that reaches that last newline (which isn't really there) is
+    // moved one place back, onto a newline that is.
+    if (h.s === A.length) { from = cur.length; ins = '\n' + ins.slice(0, -1); to = from; }
+    else if (h.e === A.length) { to = cur.length; if (ins) ins = ins.slice(0, -1); else from -= 1; }
+    const old = cur.slice(from, to);
+    let a = 0; while (a < old.length && a < ins.length && old[a] === ins[a]) a++;
+    let b = 0; while (b < old.length - a && b < ins.length - a && old[old.length - 1 - b] === ins[ins.length - 1 - b]) b++;
+    if (old.length - a - b) ytext.delete(from + a, old.length - a - b);
+    if (ins.length - a - b) ytext.insert(from + a, ins.slice(a, ins.length - b));
+  }
 }
 
 // ---------- Reading.
@@ -571,7 +699,7 @@ onRoomLoad((r) => {
         const ix = await index(p), d = ix.docs.get(id); if (!d) return;
         const md = r.doc.getText('body').toString();
         if (md.length > LIMITS.body) { console.error('doc over limit', id, md.length); }
-        tx(ix.doc, last, () => ix.docs.set(id, { ...d, updated: now(), updatedBy: { name: last.name, via: last.via }, excerpt: excerptOf(md), words: wordsOf(md) }));
+        tx(ix.doc, last, () => ix.docs.set(id, { ...d, updated: now(), updatedBy: { name: last.name, via: last.via }, excerpt: excerptOf(shown(md, d)), words: wordsOf(shown(md, d)) }));
       } catch (e) { console.error('doc index update', id, e.message); }
     }, 2000);
   });

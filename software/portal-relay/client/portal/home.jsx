@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useApp, useEditingMark, useChanged, useArrived, liveWith, href } from './state.jsx';
 import { Avatar, TeamGlyph, Lockup, Empty, Skel, PageHere, EditingNote, useAct, ActNote, ICON, team, arrivedClass } from './ui.jsx';
-import { NewDocDialog } from './docs.jsx';
+import { NewDocDialog, draftsToCheck } from './docs.jsx';
 import { NewRequestDialog } from './requests.jsx';
 import { StatusForm } from './team.jsx';
 import { sunAt, sunDay, compass } from './sky.js';
@@ -299,21 +299,22 @@ function Waiting() {
   const mine = app.myTeams;
   const forMe = Object.values(ix.requests).filter((q) => q.status !== 'resolved' && mine.includes(q.to)).sort((a, b) => a.created.localeCompare(b.created));
   const decisions = Object.values(ix.docs).filter((d) => d.kind === 'decision' && d.status === 'open' && !d.archived && (!d.teams.length || d.teams.some((t) => mine.includes(t))));
+  const drafts = draftsToCheck(app);
   const blocked = app.project.teams.filter((t) => (ix.teams[t.id] || {}).blocked);
-  const n = forMe.length + decisions.length + blocked.length;
+  const n = forMe.length + decisions.length + drafts.length + blocked.length;
   // What arrived while the page is open. A team blocked on something new counts as new.
-  const ids = forMe.map((q) => 'q:' + q.id).concat(decisions.map((d) => 'd:' + d.id), blocked.map((t) => 'b:' + t.id + ':' + ix.teams[t.id].blocked));
+  const ids = forMe.map((q) => 'q:' + q.id).concat(decisions.map((d) => 'd:' + d.id), drafts.map((d) => 'c:' + d.id), blocked.map((t) => 'b:' + t.id + ':' + ix.teams[t.id].blocked));
   const arrived = useArrived(ids);
   // The block rises in only when it appears after showing nothing. A remount with rows already there
   // (the layout switching at the 1180px breakpoint) doesn't count.
   const wasEmpty = useRef(false);
   if (mine.length && !n) { wasEmpty.current = true; return null; }
-  return <WaitingList {...{ forMe, decisions, blocked, n, ids, arrived }} late={wasEmpty.current} />;
+  return <WaitingList {...{ forMe, decisions, drafts, blocked, n, ids, arrived }} late={wasEmpty.current} />;
 }
 
 // Mounted only while something is waiting. When it appears after Waiting showed nothing, the whole
 // block rises in once, and the rows it opened with don't rise again on their own.
-function WaitingList({ forMe, decisions, blocked, n, ids, arrived, late: lateNow }) {
+function WaitingList({ forMe, decisions, drafts, blocked, n, ids, arrived, late: lateNow }) {
   const app = useApp(), { ix } = app;
   const mine = app.myTeams;
   const late = useRef(lateNow).current, opened = useRef(null);
@@ -331,6 +332,13 @@ function WaitingList({ forMe, decisions, blocked, n, ids, arrived, late: lateNow
                 <Lockup state="open"><span class="sr-only">Open</span></Lockup>
                 <span class="row-main"><b>{d.title}</b>
                   <small>Decision for {d.teams.map((t) => team(app, t).name).join(' and ') || 'all teams'}, started {ago(d.created)}{d.comments ? `, ${plural(d.comments, 'comment')}` : ''}.</small></span>
+              </a></li>
+            ))}
+            {drafts.map((d) => (
+              <li key={d.id} class={rise('c:' + d.id)}><a href={href('doc/' + d.id)} class="row">
+                <Lockup state="open"><span class="sr-only">Not checked yet</span></Lockup>
+                <span class="row-main"><b>{d.title}</b>
+                  <small>Draft from Discord to check{d.teams.length ? `, for ${d.teams.map((t) => team(app, t).name).join(' and ')}` : ''}. Updated {ago(d.updated)}.</small></span>
               </a></li>
             ))}
             {blocked.map((t) => (
@@ -409,7 +417,7 @@ function Feed({ mode }) {
         {app.prevVisit && <span class="quiet">{showWeek ? sinceVisit(app.prevVisit) : ago(app.prevVisit)}</span>}</div>
       {!items.length ? <Empty title="Nothing new from the other teams this week." /> : <>
         <ol class="feed">
-          {shown.map((i) => <li key={i.k} class={cls(i)}><Avatar name={i.who} size={24} /><p><b>{i.who}</b> {i.text}</p><time dateTime={i.at}>{ago(i.at)}</time></li>)}
+          {shown.map((i) => <li key={i.k} class={cls(i)}><Avatar name={i.who} via={i.by && i.by.via} size={24} /><p><b>{i.who}</b> {i.text}</p><time dateTime={i.at}>{ago(i.at)}</time></li>)}
         </ol>
         {items.length > FEED_FIRST && <p class="feed-more"><button type="button" class="btn text sm" aria-expanded={all} onClick={more}>{all ? 'Show fewer' : `Show ${plural(Math.min(items.length, 40) - FEED_FIRST, 'more change')}`}</button></p>}
       </>}

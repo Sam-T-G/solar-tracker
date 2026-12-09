@@ -74,6 +74,10 @@
 /* Open or Decided, or a test's result: one row of choices, the chosen one filled. */
 .doc-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 16px; }
 .doc-strip > .lockup { font-size: 14px; }
+/* A draft from Discord nobody has checked: one line in body color and Mark checked beside it, no box. */
+.check-strip p { margin: 0; flex: 1 1 320px; max-width: 64ch; font-size: 15px; line-height: 22px; color: var(--body); }
+.check-strip .act-note, .check-strip .act-error { margin: 0; }
+.check-strip .act-error { flex-basis: 100%; }
 .status-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .status-label { font-size: 14px; color: var(--muted); }
 .status-pick .act-note, .status-pick .act-error { margin: 0; }
