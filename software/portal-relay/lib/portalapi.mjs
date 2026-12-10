@@ -12,7 +12,11 @@
 //   GET  /api/p/<project>/me                your own inbox and read markers
 //   POST /api/p/<project>/file?doc=&name=&caption=&w=&h=   the raw bytes of a photo or file for a doc
 //   GET  /api/p/<project>/file/<doc>/<file> the file's bytes (members only, like everything else here)
+//   POST /api/p/<project>/tidy              {kind, text}: Claude splits pasted notes into section items (tidy.mjs)
 //   POST /api/p/<project>/discord/sync      Cloud Scheduler: read #updates into drafts (X-Sync-Key, no Bearer)
+//   POST /api/p/<project>/discord/connect   a person (not an agent) gets Discord's authorize URL (discordoauth.mjs)
+//   GET  /api/p/<project>/metrics           ?from=&to=&by=person|team|day&person= contribution counts (metrics.mjs)
+//   GET  /api/p/<project>/metrics/events    ?date=YYYY-MM-DD that day's raw events as NDJSON (admins only)
 import { timingSafeEqual, createHash } from 'node:crypto';
 import * as auth from './auth.mjs';
 import * as P from './projects.mjs';
@@ -21,6 +25,10 @@ import * as github from './github.mjs';
 import * as discord from './discord.mjs';
 import * as intake from './intake.mjs';
 import * as files from './files.mjs';
+import { linkCode } from './discordpeople.mjs';
+import * as M from './metrics.mjs';
+import * as tidy from './tidy.mjs';
+import * as oauth from './discordoauth.mjs';
 
 const MAX_BODY = 262144;
 function json(res, code, obj) { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); }
@@ -130,9 +138,11 @@ export async function handle(req, res, url) {
     if (!who.clubs.includes(p.club)) { json(res, 403, { error: `${who.name} is not on the ${p.name} member list. Ask an admin to add you.` }); return true; }
     const [, , , what, arg] = parts;
     if (!what && req.method === 'GET') {
-      json(res, 200, { project: publicProject(p), me: { key: D.keyOf(who.email), name: who.name, via: who.via, label: who.label || '', admin: auth.isAdmin(who.email) } });
+      json(res, 200, { project: publicProject(p), me: { key: D.keyOf(who.email), name: who.name, via: who.via, label: who.label || '', admin: auth.isAdmin(who.email), ...(who.via === 'person' && discord.botReady(p) ? { discordCode: linkCode(p, D.keyOf(who.email)) } : {}) } });
       return true;
     }
+    if (what === 'discord' && arg === 'connect' && parts.length === 5 && req.method === 'POST') { req.resume(); const out = await oauth.connect(p, who, req); json(res, out.status, out.body); return true; }
+    if (what === 'tidy' && req.method === 'POST') { const out = await tidy.request(who, await body(req)); json(res, out.status, out.body); return true; }
     if (what === 'file' && req.method === 'POST') { await upload(p, who, req, res, url); return true; }
     if (what === 'file' && req.method === 'GET') { await download(p, req, res, parts[4], parts[5]); return true; }
     if (!what && req.method === 'POST') {
@@ -142,6 +152,8 @@ export async function handle(req, res, url) {
       return true;
     }
     if (req.method !== 'GET') { json(res, 405, { error: 'method not allowed' }); return true; }
+    // ---------- Metrics (metrics.mjs): every member and agent may read the counts; raw events are for admins.
+    if (what === 'metrics') { const r = await M.route(p, who, url, arg, auth.isAdmin(who.email)); res.writeHead(r.status, { 'Content-Type': r.type, 'Cache-Control': 'no-store' }); res.end(r.body); return true; }
     if (what === 'index') { json(res, 200, await D.snapshot(p)); return true; }
     if (what === 'me') { json(res, 200, await D.readMe(p, who)); return true; }
     if (what === 'brief') { json(res, 200, await D.brief(p, url.searchParams.get('since'))); return true; }

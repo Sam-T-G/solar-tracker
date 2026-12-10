@@ -21,7 +21,7 @@ function entries(app) {
     out.push({ group: 'Notes', title: d.title, hint: `${app.project.kinds[d.kind]}, ${d.teams.map((x) => team(app, x).name).join(' and ') || 'all teams'}, edited ${ago(d.updated)}`, route: 'doc/' + d.id, icon: ICON.notes, text: d.excerpt || '' });
   }
   for (const q of Object.values(app.ix.requests).sort((a, b) => b.updated.localeCompare(a.updated))) {
-    out.push({ group: 'Requests', title: q.title, hint: `${q.from ? team(app, q.from).name : 'Anyone'} asked ${team(app, q.to).name}. ${STATUS[q.status]}`, route: 'request/' + q.id, icon: ICON.request, text: q.text || '', forMe: q.status !== 'resolved' && app.myTeams.includes(q.to) });
+    out.push({ group: 'Requests', title: q.title, hint: `${q.from ? team(app, q.from).name : 'Anyone'} asked ${q.to ? team(app, q.to).name : 'anyone'}. ${STATUS[q.status]}`, route: 'request/' + q.id, icon: ICON.request, text: q.text || '', forMe: q.status !== 'resolved' && app.myTeams.includes(q.to) });
   }
   return out;
 }

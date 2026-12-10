@@ -1,9 +1,9 @@
 // Shared parts. The project's own drawings come first:
 //   Mark       four solar cells around the sun, the way the tracker's light sensor sees it when the
 //              panel points straight at the sun. The portal's logo and favicon.
-//   TeamGlyph  the same four cells with one filled: a team is shown by its cell's position (firmware
-//              top left, electrical top right, mechanical bottom left, systems bottom right) and its
-//              color, so color is never the only signal.
+//   TeamGlyph  the project's teams as cells with one filled (glyph.js lays out 1 to 6): a team is shown
+//              by its cell's position (with three teams: Software top left, Circuitry top right, CAD the
+//              wide bottom cell) and its color, so color is never the only signal.
 //   Avatar     a person is a wafer (a square cell with its corners cut round, the shape of a
 //              monocrystalline solar cell); an agent is a round ingot.
 // Then the controls every page uses: buttons with in-place results, fields, tabs, dialogs, and the
@@ -11,15 +11,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useApp, href, pageOf, settled, useLate } from './state.jsx';
 import { initial, ms } from './util.js';
+import { glyphCells } from './glyph.js';
 
-// Cells in a 32 grid, 12 wide with a 2 gap; each has its corner nearest the center cut, so the four
-// leave a diamond where they meet.
-const CELL = [
-  'M3 4.5A1.5 1.5 0 0 1 4.5 3H15v8l-4 4H4.5A1.5 1.5 0 0 1 3 13.5z',
-  'M17 3h10.5A1.5 1.5 0 0 1 29 4.5V15h-8l-4-4z',
-  'M3 18.5A1.5 1.5 0 0 1 4.5 17H11l4 4v8H4.5A1.5 1.5 0 0 1 3 27.5z',
-  'M21 17h8v10.5a1.5 1.5 0 0 1-1.5 1.5H17v-8z',
-];
+// The logo is the tracker's light sensor: four cells in a 32 grid, 12 wide with a 2 gap, each with its
+// corner nearest the center cut, so the four leave a diamond where they meet. It stays four cells
+// whatever the number of teams.
+const CELL = glyphCells(4).map((c) => c[0]);
 
 export function Mark({ size = 28, title }) {
   return (
@@ -33,15 +30,15 @@ export function Mark({ size = 28, title }) {
 export function team(app, id) { return app.project.teams.find((t) => t.id === id) || { id, name: id, color: '#888' }; }
 const slot = (app, id) => app.project.teams.findIndex((t) => t.id === id);
 
-// One team's cell lit in its color. With all=true every cell is lit in ink: the whole project.
+// One team's cell lit in its color, one cell per team. With all=true every cell is lit in ink: the
+// whole project.
 export function TeamGlyph({ id, size = 16, all }) {
-  const app = useApp(), at = slot(app, id);
+  const app = useApp(), at = slot(app, id), teams = app.project.teams;
   return (
     <svg class="glyph" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      {CELL.map((d, i) => {
-        const t = app.project.teams[i];
-        const on = all || i === at;
-        return <path key={i} d={d} class={on ? 'on' : 'off'} style={on && t && !all ? { '--team': t.color } : undefined} />;
+      {glyphCells(teams.length).flatMap((paths, i) => {
+        const t = teams[i], on = all || i === at;
+        return paths.map((d, j) => <path key={i + '-' + j} d={d} class={on ? 'on' : 'off'} style={on && t && !all ? { '--team': t.color } : undefined} />);
       })}
     </svg>
   );

@@ -135,7 +135,7 @@ export function TeamPage({ id, tab, focus }) {
   const reqs = Object.values(app.ix.requests).filter((q) => q.status !== 'resolved' && (q.to === t.id || q.from === t.id));
   const askedOf = reqs.filter((q) => q.to === t.id).sort(byUrgency), asked = reqs.filter((q) => q.to !== t.id).sort(byUrgency);
   const tabs = [['chat', 'Channel', 'Channel', null], ['notes', 'Notes', 'Notes', docs.length], ['issues', 'GitHub issues', 'Issues', openIssues], ['requests', 'Requests', 'Requests', reqs.length]];
-  const folder = t.id === 'systems' ? 'docs' : t.id;
+  const folder = t.id;   // the repo has a folder per team id (software/, circuitry/, cad/)
   return (
     <main class={'page team-page tab-' + tab} id="main" tabindex="-1" style={{ '--team': t.color }}>
       <header class="team-head">

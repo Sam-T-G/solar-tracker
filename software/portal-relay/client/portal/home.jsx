@@ -1,10 +1,11 @@
 // Home, in order of how often the team uses it: write a progress note or ask a team (header), what is
-// waiting on this person's teams, what changed since their last visit, and the four teams laid out like
-// the tracker's light sensor. Then the current GitHub milestone (all of them one click away) and, last,
+// waiting on this person's teams, what changed since their last visit, and the teams laid out like the
+// tracker's light sensor. Then the current GitHub milestone (all of them one click away) and, last,
 // a small chart of where the sun is over the site. Everyday jobs start here in one click: update your team's
 // status (in its cell), take a request (in its row), write a progress note, or ask a team.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useApp, useEditingMark, useChanged, useArrived, liveWith, href } from './state.jsx';
+import { panelLayout } from './glyph.js';
 import { Avatar, TeamGlyph, Lockup, Empty, Skel, PageHere, EditingNote, useAct, ActNote, ICON, team, arrivedClass } from './ui.jsx';
 import { NewDocDialog, draftsToCheck } from './docs.jsx';
 import { NewRequestDialog } from './requests.jsx';
@@ -220,13 +221,14 @@ function Milestones() {
   );
 }
 
-// ---------- The four teams, in the tracker's light sensor layout: one cell each, the sun where they meet.
+// ---------- The teams, in the tracker's light sensor layout (glyph.js panelLayout): one cell each in two
+// columns, an odd last team across both, and the sun where the cells meet when they meet at one point.
 // A team you're on gets an Update button that edits the status right in its cell. Members and open
 // issues live on the team page.
 // Part numbers like "M-001" stay on one line instead of breaking after the hyphen.
 const keepTogether = (text) => text.split(/(\S+-\S+)/).map((w, i) => (i % 2 ? <span key={i} class="nowrap">{w}</span> : w));
 
-function Cell({ t, i }) {
+function Cell({ t, place }) {
   const app = useApp(), { ix } = app;
   const s = ix.teams[t.id] || {};
   const mine = app.myTeams.includes(t.id);
@@ -245,7 +247,7 @@ function Cell({ t, i }) {
   else if (s.at !== shownAt.current) { shownAt.current = s.at; fadeAt.current = s.at; }
   const fade = !editing && fadeAt.current === s.at ? ' fade-in' : '';
   return (
-    <article class={'cell c' + i + (mine ? ' mine' : '') + (s.blocked ? ' is-blocked' : '') + (editing ? ' editing' : '') + (changed && s.by ? arrivedClass(s.by) : '')} role="listitem" aria-labelledby={'cell-' + t.id}>
+    <article style={{ '--row': place.row, '--col': place.col }} class={'cell' + (place.cut ? ' ' + place.cut : '') + (place.wide ? ' wide' : '') + (mine ? ' mine' : '') + (s.blocked ? ' is-blocked' : '') + (editing ? ' editing' : '') + (changed && s.by ? arrivedClass(s.by) : '')} role="listitem" aria-labelledby={'cell-' + t.id}>
       <h3 id={'cell-' + t.id}><a class="stretch" href={href('team/' + t.id)}><TeamGlyph id={t.id} size={20} /><span>{t.name}</span>{mine && <span class="sr-only"> (your team)</span>}</a></h3>
       {editing ? <StatusForm t={t} s={s} cls="cell-form" inputRef={input} saveLabel="Save the status" run={run} st={st} onDone={() => setEditing(false)} /> : <>
         <p key={'now' + s.at} class={'cell-now' + (s.now ? '' : ' placeholder') + fade}>{s.now ? keepTogether(s.now) : 'No status yet.'}</p>
@@ -262,11 +264,11 @@ function Cell({ t, i }) {
 }
 
 function Panel() {
-  const app = useApp();
+  const app = useApp(), teams = app.project.teams, at = panelLayout(teams.length);
   return (
-    <div class="panel" role="list" aria-label="Teams">
-      {app.project.teams.map((t, i) => <Cell key={t.id} t={t} i={i} />)}
-      <span class="panel-sun" aria-hidden="true" />
+    <div class={'panel ' + at.cls} role="list" aria-label="Teams">
+      {teams.map((t, i) => <Cell key={t.id} t={t} place={at.cells[i]} />)}
+      {at.sun && <span class="panel-sun" aria-hidden="true" />}
     </div>
   );
 }
@@ -367,12 +369,14 @@ function changes(app, since) {
     if (d.decided && d.decided.at > since && d.decided.name !== app.myName) items.push({ k: 'decided:' + d.id, at: d.decided.at, who: d.decided.name, by: d.decided, text: <>marked <a href={href('doc/' + d.id)}>{d.title}</a> decided</> });
   }
   for (const q of Object.values(ix.requests)) {
-    if (q.created > since && !mine(q.author)) items.push({ k: 'asked:' + q.id, at: q.created, who: q.author.name, by: q.author, text: <>asked {team(app, q.to).name} for <a href={href('request/' + q.id)}>{q.title}</a></> });
+    if (q.created > since && !mine(q.author)) items.push({ k: 'asked:' + q.id, at: q.created, who: q.author.name, by: q.author, text: <>asked {q.to ? team(app, q.to).name + ' ' : ''}for <a href={href('request/' + q.id)}>{q.title}</a></> });
     if (q.resolved && q.resolved.at > since && !mine(q.resolved)) items.push({ k: 'resolved:' + q.id + ':' + q.resolved.at, at: q.resolved.at, who: q.resolved.name, by: q.resolved, text: <>resolved <a href={href('request/' + q.id)}>{q.title}</a></> });
   }
   for (const [id, s] of Object.entries(ix.teams)) if (s.at > since && s.by && !mine(s.by)) items.push({ k: 'status:' + id + ':' + s.at, at: s.at, who: s.by.name, by: s.by, text: <>set {team(app, id).name}'s status{s.now ? <>: {s.now}</> : ''}</> });
   const posts = new Map();
   for (const [ch, c] of Object.entries(ix.channels)) {
+    // A dropped or renamed team's old chat stays in the index's channel list but isn't a channel any more.
+    if (ch !== 'all' && !app.project.teams.some((t) => t.id === ch)) continue;
     if (!(c.last > since) || !c.lastBy || c.lastBy === app.myName) continue;
     const p = posts.get(c.lastBy) || { at: c.last, chans: [] };
     p.chans.push([c.last, ch]); if (c.last > p.at) p.at = c.last;

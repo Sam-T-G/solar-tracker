@@ -263,7 +263,7 @@ export function Channel({ channel, focus }) {
   const where = channel === 'all' ? 'Everyone' : team(app, channel).name;
   const typers = [...new Map(others.map((o) => [o.name + o.via, o])).values()];
   const empty = total === 0 && counts[current] === 0 && !canLoadOlder;
-  // A team channel's box says how to reach the whole team (@Electrical puts the message in each
+  // A team channel's box says how to reach the whole team (@Circuitry puts the message in each
   // member's inbox). A phone's box is too narrow for that, and the @ menu lists the team there too.
   const narrow = typeof matchMedia === 'function' && matchMedia('(max-width: 520px)').matches;
   const hint = channel === 'all' ? 'Message everyone' : narrow ? `Message ${where}` : `Message ${where}. Add @${where} to send it to each member's inbox`;
