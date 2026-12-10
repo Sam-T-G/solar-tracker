@@ -10,10 +10,13 @@ import HOME from './css/home.css';
 import TEAM from './css/team.css';
 import DOCS from './css/docs.css';
 import FILES from './css/files.css';
+import ACTIVITY from './css/activity.css';
+import SECTIONS from './css/sections.css';
 import MOTION from './css/motion.css';
-const CSS = [BASE, HOME, TEAM, DOCS, FILES, MOTION].join('\n');
+const CSS = [BASE, HOME, TEAM, DOCS, FILES, ACTIVITY, SECTIONS, MOTION].join('\n');
 import { Api, Rooms, signIn, loadSession, clearSession } from './net.js';
 import { Ctx, useRoute, href, go, setAware, editingNow, markNav, scrollTarget, useRose, useLate, settled, presenceEarly } from './state.jsx';
+import { panelLayout } from './glyph.js';
 import { Avatar, Mark, TeamGlyph, TeamPicker, Skel, ICON, team, useAct, ActNote, Faces, saying, Lockup, assignColors, BusyLabel } from './ui.jsx';
 import { sunAt, sunDay, compass } from './sky.js';
 import { Home } from './home.jsx';
@@ -24,6 +27,7 @@ import { DocsPage, DocPage, DecisionsPage } from './docs.jsx';
 import { RequestsPage, RequestPage } from './requests.jsx';
 import { InboxPage, MePage } from './misc.jsx';
 import { Find } from './find.jsx';
+import { ActivityPage } from './activity.jsx';
 import { monthIn, todayIn, applyTheme } from './util.js';
 
 const cfg = window.PORTAL || {};
@@ -40,13 +44,12 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => appl
 // window.PORTAL.about; the Solar Tracker's is built in. Team colors match lib/projects.mjs.
 const ABOUT = {
   solar: {
-    lede: "The club's four teams building the Arduino solar tracker post their progress here, send each other requests, record decisions and test results, and chat.",
+    lede: "The club's three teams building the Arduino solar tracker post their progress here, send each other requests, record decisions and test results, and chat.",
     place: { name: 'Riverside', lat: 33.97, lon: -117.38 }, timeZone: 'America/Los_Angeles',
     teams: [
-      { id: 'firmware', name: 'Firmware', color: '#0E7C8A', owns: 'Arduino code' },
-      { id: 'electrical', name: 'Electrical', color: '#B4561C', owns: 'Wiring, schematics, power' },
-      { id: 'mechanical', name: 'Mechanical', color: '#9A3A86', owns: 'CAD and printed parts' },
-      { id: 'systems', name: 'Systems', color: '#4B4FC4', owns: 'Requirements, integration, testing' },
+      { id: 'software', name: 'Software', color: '#0E7C8A', owns: 'Arduino code and other software' },
+      { id: 'circuitry', name: 'Circuitry', color: '#B4561C', owns: 'Wiring, schematics, and power' },
+      { id: 'cad', name: 'CAD', color: '#9A3A86', owns: 'CAD models and printed parts' },
     ],
   },
 };
@@ -73,18 +76,18 @@ function sunLine(place, tz) {
 }
 const DIR = { N: 'north', NE: 'northeast', E: 'east', SE: 'southeast', S: 'south', SW: 'southwest', W: 'west', NW: 'northwest' };
 
-// The four teams in the tracker's light-sensor layout, with the sun where the cells meet.
+// The teams in the tracker's light-sensor layout (glyph.js panelLayout), with the sun where the cells meet.
 function TeamPanel({ teams, place, tz }) {
-  const app = { project: { teams } };
+  const app = { project: { teams } }, at = panelLayout(teams.length);
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 60000); return () => clearInterval(t); }, []);
   return (
     <Ctx.Provider value={app}>
       <div class="gate-panel">
         <ul class="gate-cells" aria-label={`The ${teams.length} teams`}>
-          {teams.map((t) => <li key={t.id} class="gate-cell"><TeamGlyph id={t.id} size={28} /><b>{t.name}</b><span>{t.owns}</span></li>)}
+          {teams.map((t, i) => <li key={t.id} class={'gate-cell' + (at.cells[i].cut ? ' ' + at.cells[i].cut : '') + (at.cells[i].wide ? ' wide' : '')}><TeamGlyph id={t.id} size={28} /><b>{t.name}</b><span>{t.owns}</span></li>)}
         </ul>
-        <span class="gate-sun" aria-hidden="true" />
+        {at.sun && <span class="gate-sun" aria-hidden="true" />}
       </div>
       {place && <p class="gate-sky">{sunLine(place, tz)}</p>}
     </Ctx.Provider>
@@ -173,7 +176,7 @@ function placeOf(app, p) {
   if (a === 'chat') return 'in ' + (b && b !== 'all' ? team(app, b).name : 'Everyone');
   if (a === 'doc') return (p.route.endsWith('/edit') ? 'editing ' : 'in ') + title(app.ix.docs, b, 'a doc');
   if (a === 'request') return 'in ' + title(app.ix.requests, b, 'a request');
-  return { inbox: 'in their inbox', requests: 'on Requests', decisions: 'on Notes', notes: 'on Notes', me: 'on their profile' }[a] || 'on Home';
+  return { inbox: 'in their inbox', requests: 'on Requests', decisions: 'on Notes', notes: 'on Notes', me: 'on their profile', activity: 'on Activity' }[a] || 'on Home';
 }
 // Where a Here now link goes: the page that person is on. Their inbox and profile are their own, so
 // those have no link. A doc they are editing opens to read (following someone shouldn't start an
@@ -237,6 +240,7 @@ function Rail({ app, route, open, onClose, onFind }) {
           </div>
         )}
         <p class="conn" role="status">{app.status === 'live' ? '' : <Lockup state="pending">{app.status === 'connecting' ? 'Connecting…' : 'Offline. Trying to reconnect…'}</Lockup>}</p>
+        <a class={'foot-link' + (is('activity') ? ' on' : '')} href={href('activity')} onClick={onClose} aria-current={is('activity') ? 'page' : undefined}>Activity</a>
         <a class={'me-link' + (is('me') ? ' on' : '')} href={href('me')} onClick={onClose} aria-current={is('me') ? 'page' : undefined}><Avatar name={myName} size={24} /><span><b>{myName}</b><small>Profile</small></span></a>
       </div>
     </nav>
@@ -309,6 +313,7 @@ function Page({ route }) {
   if (a === 'docs') { location.replace(href('notes')); return null; }   // an easy mistake for Notes and docs
   if (a === 'doc' && b) return <DocPage id={b} mode={c} />;
   if (a === 'me') return <MePage />;
+  if (a === 'activity') return <ActivityPage person={b} />;
   return <main class="page" id="main" tabindex="-1"><h1>There's no page here</h1><p class="lede">The link may be from an older version of the portal. <a href={href('')}>Go to Home</a></p></main>;
 }
 
@@ -338,7 +343,7 @@ function Loading({ label }) {
       <main class="page" id="main" tabindex="-1">
         <p class="loading-note" role="status">{label}</p>
         <Skel w="38%" h={40} /><div class="sp-16" /><Skel w="64%" h={14} /><div class="sp-8" /><Skel w="52%" h={14} />
-        <div class="sp-48" /><div class="skel-panel"><Skel h={150} /><Skel h={150} /><Skel h={150} /><Skel h={150} /></div>
+        <div class="sp-48" /><div class="skel-panel">{panelLayout(about ? about.teams.length : 4).cells.map((c, i) => <div key={i} class={c.wide ? 'wide' : ''}><Skel h={150} /></div>)}</div>
       </main>
     </div>
   );

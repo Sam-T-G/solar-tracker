@@ -31,6 +31,12 @@ export class Api {
     if (!r.ok) { const e = new Error(j.error || `The relay answered ${r.status}.`); e.status = r.status; throw e; }
     return j;
   }
+  async post(path, body = {}) {
+    const r = await fetch(`${this.relay}/api/p/${this.project}${path}`, { method: 'POST', headers: { Authorization: 'Bearer ' + this.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(j.error || `The relay answered ${r.status}.`); e.status = r.status; throw e; }
+    return j;
+  }
   async op(body) {
     const r = await fetch(`${this.relay}/api/p/${this.project}`, { method: 'POST', headers: { Authorization: 'Bearer ' + this.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));

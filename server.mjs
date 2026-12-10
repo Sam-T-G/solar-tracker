@@ -21,11 +21,14 @@ import * as auth from './lib/auth.mjs';
 import * as api from './lib/api.mjs';
 import * as mcp from './lib/mcp.mjs';
 import * as portalApi from './lib/portalapi.mjs';
+import * as interactions from './lib/interactions.mjs';
+import * as discordOauth from './lib/discordoauth.mjs';
 import * as portalMcp from './lib/portalmcp.mjs';
 import * as projects from './lib/projects.mjs';
 import { mayOpen } from './lib/portaldoc.mjs';
 import { join, flushAll } from './lib/rooms.mjs';
 import { drain as drainDiscord } from './lib/discord.mjs';
+import { drain as drainMetrics } from './lib/metrics.mjs';
 import { pages as makePages } from './lib/pages.mjs';
 import { readFileSync, existsSync } from 'node:fs';
 
@@ -97,6 +100,8 @@ const server = createServer(async (req, res) => {
   }
   if (!take(addressOf(req))) return send(res, 429, 'slow down');
   try {
+    if (await interactions.handle(req, res, url)) return;
+    if (await discordOauth.handle(req, res, url)) return;
     if (await mcp.handle(req, res, url)) return;
     if (await portalMcp.handle(req, res, url)) return;
     if (await portalApi.handle(req, res, url)) return;
@@ -158,5 +163,5 @@ server.on('upgrade', async (req, socket, head) => {
 });
 
 server.listen(PORT, () => console.log(`deck-relay on :${PORT}`));
-// Cloud Run gives 10 seconds after SIGTERM: save the rooms and send any Discord alerts still queued.
-for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { server.close(); Promise.all([flushAll(), drainDiscord(null, 8000)]).finally(() => process.exit(0)); });
+// Cloud Run gives 10 seconds after SIGTERM: save the rooms, send any Discord alerts still queued, and save the metrics buffer.
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { server.close(); Promise.all([flushAll(), drainDiscord(null, 8000), drainMetrics(8000)]).finally(() => process.exit(0)); });

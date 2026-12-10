@@ -409,13 +409,17 @@ a.row:focus-visible { outline-offset: -3px; }
 .gate-cell .glyph { margin-bottom: 12px; }
 .gate-cell b { font-size: 20px; line-height: 26px; font-weight: 700; color: var(--ink); letter-spacing: -0.01em; }
 .gate-cell span { font-size: 15px; line-height: 22px; color: var(--muted); }
-.gate-cell:nth-child(1) { border-bottom-right-radius: 4px; } .gate-cell:nth-child(2) { border-bottom-left-radius: 4px; }
-.gate-cell:nth-child(3) { border-top-right-radius: 4px; } .gate-cell:nth-child(4) { border-top-left-radius: 4px; }
+/* Same rule as Home's panel (glyph.js panelLayout): two columns, an odd last team across both, and the
+   inner corners squared off where the sun sits when the cells meet at one point. */
+.gate-cell.wide { grid-column: 1 / -1; }
+.gate-cell.cut-4-0, .gate-cell.cut-3-0 { border-bottom-right-radius: 4px; } .gate-cell.cut-4-1, .gate-cell.cut-3-1 { border-bottom-left-radius: 4px; }
+.gate-cell.cut-4-2 { border-top-right-radius: 4px; } .gate-cell.cut-4-3 { border-top-left-radius: 4px; }
 .gate-sun { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; background: var(--sun); box-shadow: 0 0 0 6px var(--frame); }
 .gate-sky { font-size: 15px; line-height: 22px; color: var(--muted); padding: 0 6px; }
 .loading .rail .nav-item { gap: 12px; }
 .loading-note { margin-bottom: 24px; color: var(--muted); }
 .skel-panel { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-width: 720px; }
+.skel-panel > .wide { grid-column: 1 / -1; }
 
 /* ---------- Inbox and profile */
 .inbox-group { display: flex; align-items: center; gap: 8px; margin: 28px 0 4px; padding: 0 12px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
@@ -467,6 +471,15 @@ a.row:focus-visible { outline-offset: -3px; }
 .me-sec.form { gap: 20px; }
 .me-sec > .hint { margin-top: -8px; }
 .discord-facts { align-items: start; }
+.me-sec .sub-h { font-size: 15px; line-height: 22px; margin-top: 4px; }
+.discord-people { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.discord-people li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 0; box-shadow: inset 0 -1px 0 var(--line); }
+.discord-people .dp-name { flex: 1 1 240px; min-width: 0; }
+.discord-people .dp-link { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
+.discord-people select { min-height: 44px; max-width: 14em; }
+.discord-people .dp-match { display: inline-flex; gap: 8px; }
+.discord-me { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.discord-me p { color: var(--ink); }
 .discord-facts dd { overflow-wrap: anywhere; }
 .discord-facts .lockup { align-items: flex-start; }
 .discord-facts .lockup svg { width: 18px; height: 18px; margin-top: 1px; }

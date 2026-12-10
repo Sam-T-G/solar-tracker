@@ -8,6 +8,7 @@ import { shareCaret, drawCarets, drawMarks } from './carets.js';
 import { mentionables } from './chat.jsx';
 import { Attachments, useUploads, useDrop, fillImages, isImage } from './files.jsx';
 import { ago, dateLabel, mdBlock, plural, todayIn } from './util.js';
+import { SectionEditor, hasSections, isTemplated, savedMode, saveMode } from './sections.jsx';
 
 // ---------- A textarea bound to a shared Y.Text: typing becomes the smallest edit, and others'
 // edits update the box without moving this person's cursor. A doc stops at MAX_CHARS (the relay also
@@ -187,6 +188,9 @@ function splitEmpty(html) {
       const b = li.children.length === 1 && li.firstElementChild.tagName === 'STRONG' ? li.firstElementChild.textContent.trim() : '';
       if (b.endsWith(':') && li.textContent.trim() === b) { empty.push(b.slice(0, -1)); li.remove(); }
     }
+    // An empty checkbox item ("- [ ] ", left at the end of a section for the next update) comes out of
+    // marked as the bare text "[ ]"; an empty "- " is already hidden by .prose li:empty.
+    for (const li of [...list.children]) if (/^\[[ xX]?\]$/.test(li.textContent.trim()) && !li.querySelector('input, img')) li.remove();
     if (!list.children.length) list.remove();
   }
   for (const h of [...t.content.children].filter((el) => el.tagName === 'H2')) {
@@ -652,6 +656,11 @@ export function DocPage({ id, mode }) {
   const [details, setDetails] = useState(false);     // the Edit the details dialog
   const [more, setMore] = useState(false);           // Details (facts and publishing) unfolded under the title
   const [refused, setRefused] = useState('');
+  // Templated notes open in the section editor (sections.jsx); Plain text is the markdown editor, and
+  // the default for a doc with none of its kind's headings. The pick is kept per kind (savedMode).
+  // null: nothing picked on this visit.
+  const [plainPick, setPlainPick] = useState(null);
+  const photoRef = useRef(null);
   const ta = useRef(null), layer = useRef(null), under = useRef(null), prose = useRef(null);
   const place = useRef(mode === 'edit');     // opened to write (a new doc): put the cursor on the first blank
   const refocus = useRef(-1);                // a checkbox ticked from the keyboard gets focus back after the redraw
@@ -662,6 +671,7 @@ export function DocPage({ id, mode }) {
   const up = useUploads(id);
   const docNow = useRef(id); docNow.current = id;
   const insertPhoto = (f, doc = id) => {
+    if (!plain && photoRef.current) { photoRef.current(f, doc); return; }
     const t = ta.current; if (!t || doc !== docNow.current) return;     // the page moved on to another doc
     // After the line the cursor is on, so a picture never splits a line (or another picture's link).
     const nl = t.value.indexOf('\n', t.selectionEnd), at = nl < 0 ? t.value.length : nl + 1, before = t.value.slice(0, at), lead = !before || before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
@@ -688,12 +698,20 @@ export function DocPage({ id, mode }) {
   const first = useRef(true);
   useEffect(() => {
     if (first.current) { first.current = false; return; }
-    setEditing(mode === 'edit'); setPane('write'); setRefused(''); setMore(false); place.current = mode === 'edit';
+    setEditing(mode === 'edit'); setPane('write'); setRefused(''); setMore(false); setPlainPick(null); place.current = mode === 'edit';
   }, [id, mode]);
   // Show the loading blocks only before the doc's first sync. A dropped connection later keeps the
   // editor (and what is typed into it) in place; the edits go out when the connection is back.
   const everSynced = useRef(false); if (synced) everSynced.current = true;
   const loaded = synced || everSynced.current;
+  // Which editor Edit opens, decided once per doc from its synced text, so deleting headings while
+  // writing doesn't swap the editor out from under the cursor.
+  const autoPlain = useRef({ id: null, v: null });
+  if (autoPlain.current.id !== id) autoPlain.current = { id, v: null };
+  if (autoPlain.current.v === null && synced && body && d) autoPlain.current.v = !isTemplated(d.kind, body.toString());
+  const saved = d && hasSections(d.kind) ? savedMode(d.kind) : null;
+  const plain = !d || !hasSections(d.kind) || (plainPick !== null ? plainPick : saved ? saved === 'plain' : autoPlain.current.v !== false);
+  const pickMode = (p) => { setPlainPick(p); saveMode(d.kind, p ? 'plain' : 'sections'); };
   // What the sheet shows: the loading blocks, the editor, or the doc to read. Whatever shows first is
   // drawn as is; anything that replaces it later (the doc after loading, Edit, Done) fades in.
   const view = !loaded ? 'load' : editing ? 'edit' : 'read';
@@ -706,14 +724,14 @@ export function DocPage({ id, mode }) {
     else swapped.current = true;
   }
   const swapIn = swapped.current ? ' fade-in' : '';
-  useEffect(() => { if (pane === 'write') fitEditor(ta.current); }, [pane]);
-  useEffect(() => { if (!ta.current || !body || !editing) return undefined; return bindText(ta.current, body, () => setRefused(`A doc holds up to ${MAX_CHARS.toLocaleString()} characters, so that paste didn't go in. Split the doc in two, or link large data files instead of pasting them.`)); }, [body, editing, loaded]);
+  useEffect(() => { if (pane === 'write') fitEditor(ta.current); }, [pane, plain]);
+  useEffect(() => { if (!ta.current || !body || !editing) return undefined; return bindText(ta.current, body, () => setRefused(`A doc holds up to ${MAX_CHARS.toLocaleString()} characters, so that paste didn't go in. Split the doc in two, or link large data files instead of pasting them.`)); }, [body, editing, loaded, plain]);
   useEffect(() => {
     if (!place.current || !loaded || !editing || !ta.current || !body) return;
     place.current = false;
     const at = firstBlank(ta.current.value);
     ta.current.focus({ preventScroll: true }); ta.current.setSelectionRange(at, at);
-  }, [loaded, editing, body]);
+  }, [loaded, editing, body, plain]);
   // The relay refused a change (the doc is at its size cap): say so in the doc, since the text was not saved.
   useEffect(() => { if (!room) return undefined; return room.provider.on((w) => { if (w === 'refused') setRefused(room.provider.refused); }); }, [room]);
   // Live carets: send this person's caret and draw everyone else's while the editor is open.
@@ -722,7 +740,7 @@ export function DocPage({ id, mode }) {
     const stopShare = shareCaret(ta.current, body, room.provider.awareness);
     const stopDraw = drawCarets(ta.current, layer.current, body, room.provider, app.me.name);
     return () => { stopShare(); stopDraw(); };
-  }, [body, editing, loaded, room]);
+  }, [body, editing, loaded, room, plain]);
   // Markdown marks in gray under the editor's text (carets.js, drawMarks).
   useEffect(() => {
     if (!ta.current || !under.current || !body || !editing) return undefined;
@@ -730,7 +748,7 @@ export function DocPage({ id, mode }) {
     const onText = () => queueMicrotask(m.redraw);     // after bindText has put others' edits in the box
     body.observe(onText);
     return () => { body.unobserve(onText); m.stop(); };
-  }, [body, editing, loaded, pane]);
+  }, [body, editing, loaded, pane, plain]);
   useEffect(() => { if (room) setAware(room.provider.awareness, { editing }); }, [room, editing]);
   // A page restored from the back-forward cache had its presence cleared when it was hidden (Provider,
   // on pagehide): say again whether this person is editing, so their caret shows to the others.
@@ -827,15 +845,18 @@ export function DocPage({ id, mode }) {
           {offline ? <span class="sync-note" role="status">Offline. Your edits stay in this tab and go out when the connection is back.</span>
             : <span class="save-note">Saves as you type</span>}
           <span class="spacer" />
-          <span class="fmt" role="toolbar" aria-label="Formatting">
+          {hasSections(d.kind) && <span class="sx-modes" role="group" aria-label="How to edit"><button type="button" aria-pressed={!plain} onClick={() => pickMode(false)}>Sections</button><button type="button" aria-pressed={plain} onClick={() => pickMode(true)}>Plain text</button></span>}
+          {plain && <span class="fmt" role="toolbar" aria-label="Formatting">
             {FORMATS.map(([k, label, key]) => <button key={k} type="button" class="icon-btn" title={key ? `${label} (${keyName(key)})` : label} aria-label={label} aria-keyshortcuts={key ? (MAC ? 'Meta+' : 'Control+') + key : undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => { if (pane !== 'write') setPane('write'); requestAnimationFrame(() => ta.current && format(ta.current, k)); }}>{ICON[k]}</button>)}
-          </span>
-          <button type="button" class="btn primary" onClick={done}>Done</button>
+          </span>}
+          <button type="button" class={'btn' + (plain ? ' primary' : '')} onClick={done}>Done</button>
         </div>}
         {refused && <p class="act-error doc-refused" role="alert">{refused}</p>}
         {!loaded ? <div key="load" class="doc-loading" aria-busy="true"><p class="sr-only">Loading the doc</p><Skel w="90%" h={14} /><Skel w="78%" h={14} /><Skel w="64%" h={14} /></div>
+          : editing && !plain ? <div key="sections" class={'sx-wrap' + swapIn}><SectionEditor d={d} body={body} room={room} here={here} up={up} photoRef={photoRef} placeRef={place} /></div>
           : editing ? (
             <div key="edit" class={'split show-' + pane + swapIn}>
+              {hasSections(d.kind) && <p class="hint plain-hint">This is the markdown everyone saves, and what the Discord bot and agents read. Headings start with ##, items with -, and checkboxes with - [ ].</p>}
               <div class="split-tabs"><Options name="pane" label="Show" value={pane} onChange={setPane} options={[['write', 'Write'], ['preview', 'Preview']]} /></div>
               <div class="pane-write">
                 <p class="pane-label" aria-hidden="true">Write</p>

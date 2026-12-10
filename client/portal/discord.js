@@ -1,17 +1,19 @@
 // What the portal says about Discord, from GET /api/p/<project> (PORTAL.md "HTTP API"). No imports, so
 // test-portal.mjs checks it against the relay's real answer.
 //
-// project.discordSetup is { webhook, bot, channels, teamChannels, syncKey, ai } (true or false each, and
-// the team ids that have a channel; never ids or tokens), and project.discord is whether alerts are on.
+// project.discordSetup is { webhook, bot, channels, teamChannels, syncKey, ai, connect } (true or false
+// each, and the team ids that have a channel; never ids or tokens), and project.discord is whether alerts
+// are on. `connect`: the Connect Discord button works.
 // An older relay sends only project.discord, as one true or false for the webhook.
 export const setupOf = (project) => (project && (project.discordSetup || project.discord)) ?? null;
 export const botOn = (cfg) => !!(cfg && typeof cfg === 'object' && cfg.bot && cfg.channels);
+export const connectOn = (cfg) => botOn(cfg) && !!cfg.connect;
 
 // The one line everyone sees on the Profile page.
 export function summaryLine(cfg) {
   if (typeof cfg !== 'object') return cfg ? 'New requests, decisions, @mentions, and published docs also post in the club Discord channel, without pinging anyone.' : 'Posting to Discord is off. A project admin turns it on by giving the relay a Discord webhook.';
   if (botOn(cfg)) return "The Discord bot posts each team's changes in that team's channel and in the shared channel, without pinging anyone. Team chat only goes to the team's channel."
-    + (cfg.syncKey && cfg.ai ? ' Every 30 minutes the bot reads #updates and writes a draft progress note here for each team to check.' : '');
+    + (cfg.syncKey && cfg.ai ? ' Every 10 minutes the bot reads #updates and adds what people posted to a draft progress note for each team to check here. When an update is missing something, like which team or a unit, the bot asks in a thread on that message.' : '');
   if (cfg.webhook) return 'Portal changes post in the club Discord channel through a webhook, without pinging anyone.';
   return 'Discord is off. A project admin turns it on.';
 }
@@ -43,3 +45,37 @@ export function errorNow(m) {
   if (!m || !m.lastError) return false;
   return !m.lastSync || !m.lastErrorAt || m.lastErrorAt >= m.lastSync || !!(m.lastSyncResult && m.lastSyncResult.error);
 }
+
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const num = (v) => (Array.isArray(v) ? v.length : Number(v) || 0);
+// The last sync's result in words (index meta discord.lastSyncResult).
+export function syncSays(r) {
+  if (!r || typeof r !== 'object') return '';
+  if (r.error && !num(r.filed)) return `stopped: ${r.error}`;
+  const read = num(r.read), filed = num(r.filed), drafts = num(r.teams), why = r.reasons || {};
+  const parts = [];
+  if (read) parts.push(`${plural(read, 'new message')}, ${filed} filed into ${plural(drafts, 'draft')}`);
+  if (num(why.offtopic)) parts.push(`${num(why.offtopic)} off topic`);
+  if (num(why.already_in_draft)) parts.push(`${num(why.already_in_draft)} already in a draft`);
+  if (num(r.held)) parts.push(`${num(r.held)} waiting until the sender is quiet for 5 minutes`);
+  if (num(r.questions)) parts.push(`${plural(num(r.questions), 'question')} asked in Discord`);
+  return parts.length ? parts.join(', ') : 'no new messages';
+}
+
+// How a link was made (roster linkedBy), as the admin roster says it. Links from before linkedBy existed
+// say nothing.
+export const HOW = { name: 'matched by name', button: 'linked by the person', code: 'linked by the person', admin: 'linked by an admin' };
+// The Discord roster (index meta discordPeople) as rows for the Profile page: who each Discord account
+// is in the notes, whether it's linked to a portal person, and how.
+export function rosterRows(ix, project) {
+  const all = (ix && ix.meta && ix.meta.discordPeople) || {}, people = (ix && ix.people) || {};
+  const teamName = (t) => ((project.teams || []).find((x) => x.id === t) || { name: t }).name;
+  // An entry the intake made only to remember it tried a name match (matchTried) isn't anyone yet.
+  const known = (r) => r && (r.name || r.key || r.prompted || (r.teams && r.teams.length) || r.openQuestion || r.discordName);
+  return Object.entries(all).filter(([, r]) => known(r)).map(([uid, r]) => {
+    const linked = r.key && people[r.key] ? people[r.key] : null;
+    const teams = (linked && linked.teams && linked.teams.length ? linked.teams : r.teams) || [];
+    return { uid, discordName: r.discordName || '', name: (linked && linked.name) || r.name || r.discordName || 'Not given yet', teams: teams.map(teamName), key: linked ? r.key : null, how: linked ? r.linkedBy || null : null, asking: !!r.openQuestion };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+}
+export const myDiscord = (ix, key) => rosterRows(ix, { teams: [] }).find((r) => r.key === key) || null;

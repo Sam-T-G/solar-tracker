@@ -1,17 +1,18 @@
 // The inbox (mentions, requests for your teams, replies, decisions) and the profile page.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { WeekLine } from './activity.jsx';
 import { useApp, href, useArrived } from './state.jsx';
 import { Avatar, Empty, TeamPicker, TeamGlyph, Lockup, ICON, team, useAct, ActNote, BusyLabel } from './ui.jsx';
 import { mintAgentToken } from './net.js';
-import { setupOf, botOn, summaryLine, teamChannelsSays, errorNow } from './discord.js';
+import { setupOf, botOn, connectOn, summaryLine, teamChannelsSays, errorNow, syncSays, rosterRows, myDiscord, HOW } from './discord.js';
 import { ago, plural, dayLabel, mdInline, themeChoice, switchTheme } from './util.js';
 
 // What each kind of inbox item says after the sender's name, and the small mark on their face.
 const KIND = { mention: 'mentioned you', request: 'asked', claimed: 'took your request', resolved: 'resolved your request', reply: 'replied', comment: 'commented', decided: 'decided', published: 'published to the repo' };
 const MARK = { mention: <b class="at">@</b>, request: ICON.request, claimed: ICON.check, resolved: ICON.check, reply: ICON.reply, comment: ICON.chat, decided: ICON.decision, published: ICON.external };
-// The relay writes "<where>: <what>" ("In Everyone: ...", "On Panel size: ...", "Firmware asks Systems: ...").
-// The where joins the verb as one plain line ("Kai mentioned you in Everyone", "Ana from Firmware asked
-// Systems"). Kinds whose verb already says it ("Resolved: ...") drop it.
+// The relay writes "<where>: <what>" ("In Everyone: ...", "On Panel size: ...", "Software asks CAD: ...").
+// The where joins the verb as one plain line ("Kai mentioned you in Everyone", "Ana from Software asked
+// CAD"). Kinds whose verb already says it ("Resolved: ...") drop it.
 const SAYS_WHERE = new Set(['mention', 'request', 'reply', 'comment']);
 function split(i) {
   const t = String(i.text || ''), at = t.indexOf(': ');
@@ -120,6 +121,7 @@ export function MePage() {
           <p class="quiet">Signed in with Google as {app.me.name}. {mine.length ? `You're ${app.me.admin ? 'a project admin and ' : ''}on ${andList(mine.map((t) => t.name))}.` : `${app.me.admin ? "You're a project admin. " : ''}You haven't picked a team yet.`}</p></div>
         <button type="button" class="btn sm" onClick={app.signOut}>Sign out</button>
       </header>
+      <WeekLine />
       <form class="me-sec form" onSubmit={onSave} aria-labelledby="you-h">
         <h2 id="you-h">Name and teams</h2>
         <label class="field"><span>Your name, as the team sees it</span><input value={name} onInput={(e) => setName(e.currentTarget.value)} maxLength={32} required autoComplete="name" /></label>
@@ -160,14 +162,6 @@ export function MePage() {
 // and how the last read of #updates went (index meta discord: { lastSync, lastSyncResult, lastError,
 // lastErrorAt }). Admins see each piece; everyone else sees one line.
 const PIECES = [['bot', 'Bot'], ['channels', 'Channels'], ['syncKey', 'Sync key'], ['ai', 'Claude API key']];
-const count = (v) => (Array.isArray(v) ? v.length : Number(v) || 0);
-function syncSays(r) {
-  if (!r || typeof r !== 'object') return '';
-  if (r.error && !count(r.filed)) return `stopped: ${r.error}`;
-  const read = count(r.read), filed = count(r.filed), drafts = count(r.teams), skipped = count(r.skipped);
-  if (!read) return 'no new messages';
-  return `${plural(read, 'new message')}, ${filed} filed into ${plural(drafts, 'draft')}${skipped ? `, ${skipped} left out (bot posts or off topic)` : ''}`;
-}
 function DiscordSec({ app }) {
   const cfg = setupOf(app.project);
   if (cfg === null) return null;
@@ -188,6 +182,69 @@ function DiscordSec({ app }) {
         </dl>
         {missing && <p class="hint">To set up a missing piece, follow "Set up the Discord bot" in PORTAL.md in the relay's repo.</p>}
       </>}
+      {botOn(cfg) && app.me.discordCode && <MyDiscord app={app} cfg={cfg} />}
+      {admin && botOn(cfg) && <DiscordPeople app={app} />}
     </section>
+  );
+}
+
+// Your link: who you're connected as, with Disconnect; or Connect Discord (Discord's sign-in, when the
+// relay has the OAuth2 client secret) with /link and the daily code as the other way in.
+function MyDiscord({ app, cfg }) {
+  const mine = myDiscord(app.ix, app.me.key);
+  const [run, st] = useAct(), busy = st.s === 'busy';
+  if (mine) return (
+    <>
+      <div class="discord-me">
+        <p>Discord: connected as {mine.discordName || 'your Discord account'}.</p>
+        <button type="button" class="btn sm" disabled={busy} aria-busy={busy} onClick={() => run(() => app.api.op({ op: 'discord_unlink' }), 'Disconnected')}><BusyLabel busy={busy} idle="Disconnect" doing="Disconnecting…" /></button>
+        <ActNote st={st} />
+      </div>
+      <p class="hint">Notes from your Discord updates use your portal name and teams.</p>
+    </>
+  );
+  if (!connectOn(cfg)) return <p class="hint">To link your Discord account, type <code>/link {app.me.discordCode}</code> in the club Discord server. Then notes from your Discord updates use your portal name and teams. The code changes every day.</p>;
+  // The relay answers with Discord's sign-in page; the browser goes there and Discord sends it back to
+  // Profile (lib/discordoauth.mjs).
+  const connect = () => run(async () => { const { url } = await app.api.post('/discord/connect'); location.assign(url); });
+  return (
+    <>
+      <div class="discord-me">
+        <button type="button" class="btn" disabled={busy} aria-busy={busy} onClick={connect}><BusyLabel busy={busy} idle="Connect Discord" doing="Opening Discord…" /></button>
+        <ActNote st={st} />
+      </div>
+      <p class="hint">Discord asks you to let the portal see your Discord name, then sends you back here. After that, notes from your Discord updates use your portal name and teams. You can also type <code>/link {app.me.discordCode}</code> in the club Discord server; that code changes every day.</p>
+    </>
+  );
+}
+
+// Admins: every Discord account the bot knows, the name and teams notes use for it, and the portal person
+// it's linked to.
+function DiscordPeople({ app }) {
+  const rows = rosterRows(app.ix, app.project);
+  const [act, st] = useAct();
+  const people = Object.values(app.ix.people || {}).sort((a, b) => a.name.localeCompare(b.name));
+  if (!rows.length) return <p class="hint">Nobody has posted in #updates or used /join yet.</p>;
+  return (
+    <>
+      <h3 class="sub-h">People on Discord</h3>
+      <ul class="discord-people">
+        {rows.map((r) => (
+          <li key={r.uid}>
+            <span class="dp-name"><b>{r.name}</b>{r.discordName && r.discordName !== r.name && <span class="quiet"> (Discord: {r.discordName})</span>}{r.teams.length ? <span class="quiet">, {r.teams.join(' and ')}</span> : <span class="quiet">, no team yet</span>}{r.how && HOW[r.how] && <span class="quiet">, {HOW[r.how]}</span>}{r.asking && <span class="quiet">, waiting on an answer</span>}</span>
+            {r.how === 'name' && <span class="dp-match">
+              <button type="button" class="btn sm" aria-label={`Confirm that ${r.discordName || 'this Discord account'} is ${r.name}`} onClick={() => act(() => app.api.op({ op: 'discord_person', uid: r.uid, confirm: true }), 'Confirmed')}>Confirm</button>
+              <button type="button" class="btn sm" aria-label={`Undo the name match with ${r.name}`} onClick={() => act(() => app.api.op({ op: 'discord_person', uid: r.uid, key: null }), 'Undone')}>Undo</button>
+            </span>}
+            <label class="dp-link">Linked to <select value={r.key || ''} onChange={(e) => act(() => app.api.op({ op: 'discord_person', uid: r.uid, key: e.currentTarget.value || null }), 'Saved')}>
+              <option value="">Nobody</option>
+              {people.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
+            </select></label>
+            <button type="button" class="btn sm" onClick={() => act(() => app.api.op({ op: 'discord_person', uid: r.uid, remove: true }), 'Removed')}>Remove</button>
+          </li>
+        ))}
+      </ul>
+      <ActNote st={st} />
+    </>
   );
 }

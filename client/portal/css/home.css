@@ -76,20 +76,28 @@
 .home .block { margin-bottom: 40px; }
 .teams > h2 { margin-bottom: 12px; }
 
-/* The four teams as the light sensor: one frame, a cell per team, the sun in the diamond where the cells meet */
-.panel { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto; gap: 6px; padding: 6px; border-radius: 18px; background: var(--frame); }
+/* The teams as the light sensor: one frame, a cell per team in two columns (an odd last team spans both),
+   and with 2 to 4 teams the sun in the diamond where the cells meet (glyph.js panelLayout). Each cell is
+   placed by its row and column (--row, --col), since the sun is a grid item on row 1 too. */
+.panel { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: auto; gap: 6px; padding: 6px; border-radius: 18px; background: var(--frame); }
 /* The cell's color transition is base.css's (--fx-3, so a teammate's status tint fades); hover answers on --fx-1. */
-.cell { --cut: 24px; position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 16px 20px; border-radius: 12px; background: var(--raised); }
-.cell.c0 { grid-area: 1 / 1; } .cell.c1 { grid-area: 1 / 2; } .cell.c2 { grid-area: 2 / 1; } .cell.c3 { grid-area: 2 / 2; }
-.cell.c0 { clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%); }
-.cell.c1 { clip-path: polygon(0 0, 100% 0, 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut))); }
-.cell.c2 { clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%); }
-.cell.c3 { clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%, 0 var(--cut)); }
-/* The cut corner sits where the sun is: keep the content clear of it */
-.cell.c0 > :last-child { padding-right: 16px; }
-.cell.c1 > :last-child { padding-left: 16px; }
-.cell.c2 h3 { padding-right: 16px; }
-.cell.c3 h3 { padding-left: 16px; }
+.cell { --cut: 24px; position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 16px 20px; border-radius: 12px; background: var(--raised); grid-row: var(--row); grid-column: var(--col); }
+/* Cuts where the sun is: four teams cut the corner each cell has at the middle; three cut the top two
+   cells' inner corners and the middle of the wide cell's top edge; two cut the middle of their shared edge. */
+.cell.cut-4-0, .cell.cut-3-0 { clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%); }
+.cell.cut-4-1, .cell.cut-3-1 { clip-path: polygon(0 0, 100% 0, 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut))); }
+.cell.cut-4-2 { clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%); }
+.cell.cut-4-3 { clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%, 0 var(--cut)); }
+.cell.cut-3-2 { clip-path: polygon(0 0, calc(50% - var(--cut)) 0, 50% var(--cut), calc(50% + var(--cut)) 0, 100% 0, 100% 100%, 0 100%); }
+.cell.cut-2-0 { clip-path: polygon(0 0, 100% 0, 100% calc(50% - var(--cut)), calc(100% - var(--cut)) 50%, 100% calc(50% + var(--cut)), 100% 100%, 0 100%); }
+.cell.cut-2-1 { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 0 calc(50% + var(--cut)), var(--cut) 50%, 0 calc(50% - var(--cut))); }
+/* The cut sits where the sun is: keep the content clear of it */
+.cell.cut-4-0 > :last-child, .cell.cut-3-0 > :last-child { padding-right: 16px; }
+.cell.cut-4-1 > :last-child, .cell.cut-3-1 > :last-child { padding-left: 16px; }
+.cell.cut-4-2 h3 { padding-right: 16px; }
+.cell.cut-4-3 h3 { padding-left: 16px; }
+.cell.cut-2-0 { padding-right: 40px; }
+.cell.cut-2-1 { padding-left: 40px; }
 @media (hover: hover) { .cell:not(.editing):hover { background: var(--raised-2); transition-duration: var(--fx-1); } }
 /* Pressing the team name presses the whole cell (the link's hit area covers it). The press color lies over the cell's own color. */
 .cell:not(.editing):has(.stretch:active) { background-image: linear-gradient(var(--press), var(--press)); }
@@ -115,6 +123,8 @@
 .cell-form .form-actions { justify-content: flex-start; flex-direction: row-reverse; }
 .panel-sun { grid-row: 1; grid-column: 1 / -1; align-self: end; justify-self: center; position: relative; width: 20px; height: 20px; margin-bottom: -13px; border-radius: 50%; background: var(--sun); z-index: 2; pointer-events: none;
   box-shadow: 0 0 0 5px color-mix(in srgb, var(--sun) 22%, transparent); }
+/* Two teams meet halfway down their shared edge. */
+.panel.n2 .panel-sun { align-self: center; margin-bottom: 0; }
 
 /* What's waiting: a row per thing, with "I'll take it" beside a request nobody has taken */
 .waiting .block-head { margin-bottom: 8px; }
@@ -159,15 +169,15 @@
   .ms-more .quiet-link { display: inline-flex; align-items: center; min-height: 44px; }
   /* Phones: each team is a plain row (name, status, blocked, then who and when beside Update), no frame or cards */
   .panel { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; gap: 16px; padding: 0; border-radius: 0; background: none; }
-  .cell.c0, .cell.c1, .cell.c2, .cell.c3 { clip-path: none; grid-area: auto; }
+  .panel .cell { clip-path: none; grid-row: auto; grid-column: auto; }
   .cell { --arrive-base: transparent; gap: 2px; padding: 4px 8px; margin-inline: -8px; border-radius: 8px; background: transparent; }
   .cell:not(.editing):hover { background: transparent; }
   .cell-now { -webkit-line-clamp: 2; }
   .cell-by { min-height: 0; margin-top: 0; }
   .cell-by > span:empty { display: none; }
   .cell-by:has(> span:empty) .cell-act { margin-left: -8px; }
-  .cell.c0 > :last-child, .cell.c1 > :last-child { padding-right: 0; padding-left: 0; }
-  .cell.c2 h3, .cell.c3 h3 { padding-left: 0; padding-right: 0; }
+  .panel .cell > :last-child, .panel .cell h3 { padding-right: 0; padding-left: 0; }
+  .panel .cell.cut-2-0, .panel .cell.cut-2-1 { padding-inline: 8px; }
   .panel-sun { display: none; }
   .cell-act.btn { height: 44px; }
   .wait-item > .row { grid-column: 1; padding-right: 12px; }

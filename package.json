@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node client/build.mjs && node test.mjs && node test-v2.mjs && node test-portal.mjs",
+    "test": "node client/build.mjs && node test.mjs && node test-v2.mjs && node test-portal.mjs && node test-metrics.mjs && node test-editor.mjs",
     "build": "node client/build.mjs"
   },
   "dependencies": {

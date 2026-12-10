@@ -14,7 +14,9 @@ const STATUS = { open: ['open', 'Open'], claimed: ['claimed', 'In progress'], re
 const inDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const weekday = (ymd) => { const [y, m, d] = ymd.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'long' }); };
 
-export function NewRequestDialog({ open, onClose, to: to0 }) {
+// title and text start the form filled in, and onSent(request) replaces opening the new request (the
+// section editor's Ask a team on a problem line, which stays on the note).
+export function NewRequestDialog({ open, onClose, to: to0, title: title0 = '', text: text0 = '', onSent }) {
   const app = useApp();
   // A team never asks itself: From starts on one of this person's other teams, and picking the From
   // team as To moves From to another of their teams (or to no team).
@@ -23,14 +25,14 @@ export function NewRequestDialog({ open, onClose, to: to0 }) {
   const [to, setToRaw] = useState(to0 || '');
   const setFrom = (v) => { setFromRaw(v); if (v && v === to) setToRaw(''); };
   const setTo = (v) => { setToRaw(v); if (v && v === from) setFromRaw(firstFrom(v)); };
-  useEffect(() => { if (open) { setFromRaw(firstFrom(to0)); setToRaw(to0 || ''); } }, [open]);
+  useEffect(() => { if (open) { setFromRaw(firstFrom(to0)); setToRaw(to0 || ''); if (title0) { setTitle(title0); setText(text0); } } }, [open]);
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
   const [due, setDue] = useState('');
   const [run, st] = useAct();
   const send = (e) => {
     e.preventDefault();
-    run(async () => { const q = await app.api.op({ op: 'request_create', from, to, title, text, due }); onClose(); setTitle(''); setText(''); setDue(''); go('request/' + q.id); });
+    run(async () => { const q = await app.api.op({ op: 'request_create', from, to, title, text, due }); onClose(); setTitle(''); setText(''); setDue(''); if (onSent) onSent(q); else go('request/' + q.id); });
   };
   const quick = [[1, 'Tomorrow'], [3, weekday(inDays(3))], [7, 'In a week']];
   return (
@@ -67,7 +69,8 @@ function Route({ q, big }) {
     <span class={'route' + (big ? ' big' : '')}>
       {q.from ? <span class="tag"><TeamGlyph id={q.from} size={size} /><span>{team(app, q.from).name}</span></span> : <span class="tag none">{q.author.name}</span>}
       <span class="route-verb">asks</span>
-      <span class="tag"><TeamGlyph id={q.to} size={size} /><span>{team(app, q.to).name}</span></span>
+      {/* A request whose team was dropped (PORTAL.md "Teams") has no To team: it is for anyone. */}
+      {q.to ? <span class="tag"><TeamGlyph id={q.to} size={size} /><span>{team(app, q.to).name}</span></span> : <span class="tag none">anyone</span>}
     </span>
   );
 }
@@ -115,7 +118,7 @@ function RequestRow({ q, arrived, mine, onResolve, unclaimedGroup }) {
   const [run, st] = useAct();
   const [glyph, word] = STATUS[q.status], dd = due(q);
   const mineClaim = q.status === 'claimed' && q.claim && q.claim.key === app.me.key;
-  const canTake = q.status === 'open' && app.myTeams.includes(q.to);
+  const canTake = q.status === 'open' && (!q.to || app.myTeams.includes(q.to));
   const replies = (q.replies || []).length;
   return (
     <li class={'req-item st-' + q.status + (arrived ? ' entered' + (mine ? '' : arrivedClass(q.author)) : '')}>

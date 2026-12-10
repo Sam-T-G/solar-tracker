@@ -14,11 +14,14 @@ if [ -z "${ADMINS:-}" ]; then
     | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const e=JSON.parse(s).spec.template.spec.containers[0].env||[];process.stdout.write((e.find(x=>x.name==="ADMINS")||{}).value||"")}catch{}})')
 fi
 [ -n "$ADMINS" ] || { echo "Set ADMINS to the admin emails (comma separated) for the first deploy." >&2; exit 1; }
-ENVS="ADMINS=$ADMINS"
+# RELAY_URL: the address Discord sends Connect Discord back to (must match the redirect saved in the
+# developer portal exactly), so it never depends on which of the service's two URLs a browser used.
+ENVS="^|^ADMINS=$ADMINS|RELAY_URL=https://deck-relay-954308885597.us-west1.run.app"
 SECRETS="SESSION_SECRET=review-session-secret:latest"
 # Project portals: people's keys come from their own secret (PORTAL.md). Each Discord piece is mounted only
 # if its secret exists (PORTAL.md "Set up the Discord bot"): the old webhook, the bot token, the channel
-# ids, the key Cloud Scheduler sends to /discord/sync, and the Anthropic key that sorts #updates.
+# ids, the key Cloud Scheduler sends to /discord/sync, the Anthropic key that sorts #updates, and the
+# application's OAuth2 client secret for the Connect Discord button.
 mount() { if gcloud secrets describe "$2" --project "$PROJECT" >/dev/null 2>&1; then SECRETS="$SECRETS,$1=$2:latest"; fi; }
 mount PORTAL_KEY_SECRET portal-key-secret
 mount DISCORD_WEBHOOK_SOLAR discord-webhook-solar
@@ -26,6 +29,7 @@ mount DISCORD_BOT_SOLAR discord-bot-solar
 mount DISCORD_CHANNELS_SOLAR discord-channels-solar
 mount DISCORD_SYNC_KEY_SOLAR discord-sync-key-solar
 mount ANTHROPIC_API_KEY anthropic-api-key
+mount DISCORD_OAUTH_SECRET_SOLAR discord-oauth-solar
 ENVFLAG="--update-env-vars=$ENVS --set-secrets=$SECRETS"
 node test.mjs && node test-v2.mjs && node test-portal.mjs  # local checks first
 gcloud run deploy deck-relay --project "$PROJECT" --region "$REGION" --source . \
