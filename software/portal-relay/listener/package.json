@@ -1,0 +1,16 @@
+{
+  "name": "deck-relay-discord-listener",
+  "private": true,
+  "type": "module",
+  "description": "Holds the Discord bot's gateway connection and forwards bridged chat events to the deck-relay chat bridge.",
+  "engines": {
+    "node": ">=22.4"
+  },
+  "scripts": {
+    "start": "node start.mjs",
+    "test": "node test.mjs"
+  },
+  "devDependencies": {
+    "ws": "8.21.3"
+  }
+}

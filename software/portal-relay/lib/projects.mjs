@@ -40,6 +40,8 @@ export const PROJECTS = {
     discordEnv: 'DISCORD_WEBHOOK_SOLAR',
     // The application's OAuth2 client secret, for the Connect Discord button (discordoauth.mjs).
     discordOauthEnv: 'DISCORD_OAUTH_SECRET_SOLAR',
+    // The key the chat bridge's listener sends as X-Bridge-Key (bridge.mjs, listener/).
+    discordBridgeKeyEnv: 'DISCORD_BRIDGE_KEY_SOLAR',
   },
 };
 

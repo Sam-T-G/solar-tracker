@@ -3,7 +3,9 @@
 // openQuestion: {text, thread, about, at, post, threadAfter, welcome}, watch}.
 // `name` and `teams` come from /join; `key` ties the account to a portal person, and then the portal
 // profile's name and teams win. `linkedBy` says how: 'name' (the intake or /join matched the Discord
-// name to one portal person), 'button' (Connect Discord), 'code' (/link), or 'admin' (Profile page).
+// name to one portal person), 'button' (Connect Discord), 'code' (/link), 'admin' (Profile page), or
+// 'access' (the person said Yes to the link /access left, access.mjs). `access: {at, confirmed,
+// declined}` marks an account that got portal access with /access (never the email).
 // `notMe` lists portal people this account must never be matched to by name again ("not me", an undo). Also the message log: one relay-
 // only room per month (p-dlog-<yyyymm>, which browsers can't open: projects.mjs ROOM doesn't match it),
 // holding what happened to every message the intake read, so nothing is filed twice and an edit is seen.

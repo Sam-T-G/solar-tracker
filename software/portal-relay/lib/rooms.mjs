@@ -17,7 +17,7 @@ import * as encoding from 'lib0/encoding';
 import * as decoding from 'lib0/decoding';
 import * as store from './store.mjs';
 import { sweepActivity } from './deckdoc.mjs';
-import { isPortalRoom } from './projects.mjs';
+import { isPortalRoom, byClub } from './projects.mjs';
 
 const MSG_SYNC = 0, MSG_AWARENESS = 1, MSG_WHO = 10, MSG_REFUSED = 11;
 const SAVE_AFTER_MS = 1000, IDLE_UNLOAD_MS = 600000, SNAPSHOT_EVERY_MS = 3600000, PING_MS = 30000;
@@ -89,7 +89,8 @@ class Room {
       const slot = Math.floor(Date.now() / SNAPSHOT_EVERY_MS) % 48;
       await store.put('snapshots', roomId(this.club, this.deck) + '--' + slot, { club: this.club, deck: this.deck, state, at });
     }
-    if (!isPortalRoom(this.club, this.deck)) await indexDeck(this);   // portal rooms are not decks
+    // Rooms in a project club (portal rooms, and the relay-only p-dlog, p-dbridge, and p-dtwin rooms) are not decks.
+    if (!isPortalRoom(this.club, this.deck) && !byClub(this.club)) await indexDeck(this);
   }
   touch() {
     clearTimeout(this.idleT);

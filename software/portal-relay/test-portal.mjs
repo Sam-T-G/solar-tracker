@@ -102,7 +102,7 @@ const discord = createServer((req, res) => {
       fakeDiscord.reads++;
       if (fakeDiscord.threadReadFail.has(m[1])) return send(fakeDiscord.threadReadFail.get(m[1]), { message: 'nope' });
       const th = fakeDiscord.threads.get(m[1]);
-      const src = th ? th.messages : m[1] === CH.updates ? fakeDiscord.updates : null;
+      const src = th ? th.messages : m[1] === CH.updates ? fakeDiscord.updates : Object.values(CH.teams).includes(m[1]) ? [] : null;   // team channels: read, and quiet here
       if (!src) return send(404, { message: 'Unknown Channel', code: 10003 });
       const after = BigInt(u.searchParams.get('after') || '0'), limit = Number(u.searchParams.get('limit') || 50);
       const list = src.filter((x) => BigInt(x.id) > after).sort((x, y) => (BigInt(x.id) < BigInt(y.id) ? -1 : 1)).slice(0, limit).reverse()
@@ -591,11 +591,12 @@ try {
   const mechFiles = (await call(sam, '/api/p/solar/doc/' + mech.id)).j.files || [];
   check(mechFiles.length === 1 && mechFiles[0].name === 'bracket.jpg' && /^From Ana Park in #updates, /.test(mechFiles[0].caption) && mechFiles[0].by.name === 'Discord', 'a photo from the message is copied onto the draft');
   check(await until(() => reactions.filter((r) => r.emoji === '✅').length >= 3) && [u1, u2, u5].every((m) => reactions.some((r) => r.id === m.id && r.emoji === '✅' && r.channel === CH.updates)) && !reactions.some((r) => r.id === u3.id || r.id === u4.id), '✅ goes on each filed message, not on off-topic or bot messages');
-  check(fakeDiscord.threads.size === 0 && !posts.some((x) => /Welcome/.test(x.content)), 'a clear update gets no thread, and nobody is welcomed over a "lol nice"');
-  check([CH.teams.circuitry, CH.teams.software, CH.all].every((ch) => posts.some((x) => x.channel === ch && /Draft from #updates ready to check/.test(x.content))), 'each new draft gets one line in its team\'s channel (the one to sort in the shared channel), posted before the sync answers');
+  // Ana isn't linked to a portal person, so the one thread is the bot asking her to link (test-access.mjs).
+  check(fakeDiscord.threads.size === 1 && fakeDiscord.threads.has(u2.id) && posts.filter((x) => x.channel === u2.id).length === 1 && /run \/access here/.test(posts.find((x) => x.channel === u2.id).content) && !posts.some((x) => /Welcome/.test(x.content)), 'a clear update gets no question thread, an unlinked person is asked to link once, and nobody is welcomed over a "lol nice"');
+  check([CH.teams.circuitry, CH.teams.software, CH.all].every((ch) => posts.some((x) => x.channel === ch && /Draft from Discord ready to check/.test(x.content))), 'each new draft gets one line in its team\'s channel (the one to sort in the shared channel), posted before the sync answers');
   check(!posts.some((x) => /Wired the LDR divider|lol nice|Servo sweep works/.test(x.content)), 'messages from #updates are never posted back');
   check(drafts.every((x) => !/From Discord/.test(x.excerpt)) && /3\.3 V/.test(elec.excerpt), 'a draft\'s excerpt leaves out the From Discord links');
-  check(fakeDiscord.commandPuts.length === 1 && fakeDiscord.commandPuts[0].map((x) => x.name).join() === 'join,link,me' && fakeDiscord.commandPuts[0][0].options.map((o) => o.name).join() === 'name,team,team2,team3' && fakeDiscord.commandPuts[0][0].options.slice(1).every((o) => o.choices.map((c) => c.value).join() === 'software,circuitry,cad') && fakeDiscord.commandPuts[0][0].options.filter((o) => o.required).length === 2, 'the slash commands are registered for the server, /join with three team choices');
+  check(fakeDiscord.commandPuts.length === 1 && fakeDiscord.commandPuts[0].map((x) => x.name).join() === 'join,link,me,access' && fakeDiscord.commandPuts[0][0].options.map((o) => o.name).join() === 'name,team,team2,team3' && fakeDiscord.commandPuts[0][0].options.slice(1).every((o) => o.choices.map((c) => c.value).join() === 'software,circuitry,cad') && fakeDiscord.commandPuts[0][0].options.filter((o) => o.required).length === 2, 'the slash commands are registered for the server, /join with three team choices');
   let ixD = await index();
   check(ixD.meta.discord && ixD.meta.discord.lastSync && ixD.meta.discord.lastSyncResult.filed === 3 && ixD.meta.discordAfter === u5.id, 'the index keeps the last sync and the cursor');
   let calls = claude.calls.length;

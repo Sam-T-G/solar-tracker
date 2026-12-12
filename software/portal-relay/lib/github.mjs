@@ -1,13 +1,16 @@
 // A project's public GitHub state for the portal's overview: milestones, issues and pull requests,
 // and recent commits. Unauthenticated GitHub allows 60 requests an hour per address, and every
 // portal visitor shares the relay's address, so the relay asks at most once a minute per repo and
-// sends the last ETag (a "not modified" answer does not count against that limit).
+// sends the last ETag (a "not modified" answer does not count against that limit). Cloud Run shares its
+// outbound address with other services, so the 60 can be used up by them; with GITHUB_TOKEN set (a
+// read-only token, secret github-token) the limit is 5,000 an hour for the token instead.
 const API = process.env.GITHUB_API || 'https://api.github.com';
 const FRESH_MS = 60000;
 const cache = new Map();   // repo -> { at, data, etags: {path: etag}, bodies: {path: json}, pending }
 
 async function get(c, path) {
   const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'deck-relay-portal', 'X-GitHub-Api-Version': '2022-11-28' };
+  if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN.trim()}`;
   if (c.etags[path]) headers['If-None-Match'] = c.etags[path];
   const r = await fetch(API + path, { headers });
   if (r.status === 304) return c.bodies[path];

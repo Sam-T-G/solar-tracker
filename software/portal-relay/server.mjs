@@ -23,6 +23,7 @@ import * as mcp from './lib/mcp.mjs';
 import * as portalApi from './lib/portalapi.mjs';
 import * as interactions from './lib/interactions.mjs';
 import * as discordOauth from './lib/discordoauth.mjs';
+import * as bridge from './lib/bridge.mjs';
 import * as portalMcp from './lib/portalmcp.mjs';
 import * as projects from './lib/projects.mjs';
 import { mayOpen } from './lib/portaldoc.mjs';
@@ -102,6 +103,7 @@ const server = createServer(async (req, res) => {
   try {
     if (await interactions.handle(req, res, url)) return;
     if (await discordOauth.handle(req, res, url)) return;
+    if (await bridge.handle(req, res, url)) return;
     if (await mcp.handle(req, res, url)) return;
     if (await portalMcp.handle(req, res, url)) return;
     if (await portalApi.handle(req, res, url)) return;
@@ -163,5 +165,5 @@ server.on('upgrade', async (req, socket, head) => {
 });
 
 server.listen(PORT, () => console.log(`deck-relay on :${PORT}`));
-// Cloud Run gives 10 seconds after SIGTERM: save the rooms, send any Discord alerts still queued, and save the metrics buffer.
-for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { server.close(); Promise.all([flushAll(), drainDiscord(null, 8000), drainMetrics(8000)]).finally(() => process.exit(0)); });
+// Cloud Run gives 10 seconds after SIGTERM: send chat still going to Discord, save the rooms, send any Discord alerts still queued, and save the metrics buffer.
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { server.close(); Promise.all([bridge.drain(4000).finally(flushAll), drainDiscord(null, 8000), drainMetrics(8000)]).finally(() => process.exit(0)); });

@@ -4,12 +4,12 @@ import { WeekLine } from './activity.jsx';
 import { useApp, href, useArrived } from './state.jsx';
 import { Avatar, Empty, TeamPicker, TeamGlyph, Lockup, ICON, team, useAct, ActNote, BusyLabel } from './ui.jsx';
 import { mintAgentToken } from './net.js';
-import { setupOf, botOn, connectOn, summaryLine, teamChannelsSays, errorNow, syncSays, rosterRows, myDiscord, HOW } from './discord.js';
+import { setupOf, botOn, connectOn, summaryLine, teamChannelsSays, errorNow, syncSays, rosterRows, myDiscord, HOW, ACCESS, bridgeLines } from './discord.js';
 import { ago, plural, dayLabel, mdInline, themeChoice, switchTheme } from './util.js';
+import { applySkyTint } from './motion.js';
 
-// What each kind of inbox item says after the sender's name, and the small mark on their face.
+// What each kind of inbox item says after the sender's name.
 const KIND = { mention: 'mentioned you', request: 'asked', claimed: 'took your request', resolved: 'resolved your request', reply: 'replied', comment: 'commented', decided: 'decided', published: 'published to the repo' };
-const MARK = { mention: <b class="at">@</b>, request: ICON.request, claimed: ICON.check, resolved: ICON.check, reply: ICON.reply, comment: ICON.chat, decided: ICON.decision, published: ICON.external };
 // The relay writes "<where>: <what>" ("In Everyone: ...", "On Panel size: ...", "Software asks CAD: ...").
 // The where joins the verb as one plain line ("Kai mentioned you in Everyone", "Ana from Software asked
 // CAD"). Kinds whose verb already says it ("Resolved: ...") drop it.
@@ -33,7 +33,7 @@ function InboxRow({ i, fresh, names, me, entered }) {
   const html = useMemo(() => mdInline(what, names, me), [what, me]);
   return (
     <li class={entered ? 'entered' : undefined}><a class={'inbox-row' + (fresh ? ' unread' : '')} href={href(i.route || '')}>
-      <span class="inbox-face"><Avatar name={i.from} size={32} /><span class="inbox-mark" aria-hidden="true">{MARK[i.kind] || ICON.inbox}</span></span>
+      <span class="inbox-face"><Avatar name={i.from} size={32} /></span>
       <span class="inbox-main">
         <span class="inbox-line"><span class="inbox-who"><b>{i.from}</b> {says}{fresh && <span class="sr-only">, new</span>}</span><span class="inbox-when">{fresh && <span class="dot" aria-hidden="true" />}<time dateTime={i.at} title={new Date(i.at).toLocaleString()}>{ago(i.at)}</time></span></span>
         <span class="inbox-text" dangerouslySetInnerHTML={{ __html: html }} />
@@ -88,12 +88,14 @@ export function InboxPage() {
   const row = (i, f) => <InboxRow key={i.id} i={i} fresh={f} names={names} me={app.myName} entered={arrived.has(i.id)} />;
   return (
     <main class="page narrow inbox-page" id="main" tabindex="-1">
-      <header class="page-head"><h1>Inbox</h1></header>
-      {fresh.length > 0 && <section class="inbox-section" aria-labelledby="new-h"><h2 id="new-h" class="inbox-group">New <b class="badge" aria-hidden="true">{fresh.length}</b><span class="sr-only">, {plural(fresh.length, 'item')}</span></h2><ol class="inbox-list">{fresh.map((i) => row(i, true))}</ol></section>}
-      <AlsoNew app={app} fresh={fresh} />
-      {days.map(([d, list]) => <section class="inbox-section" key={d} aria-label={d}><h2 class="inbox-group">{d}</h2><ol class="inbox-list">{list.map((i) => row(i, false))}</ol></section>)}
-      {items.length ? <p class="hint inbox-foot">The inbox keeps your newest 60 items.</p>
-        : <Empty title="Nothing in your inbox yet.">@mentions of you, requests for your teams, and replies to what you started show up here.</Empty>}
+      <header class="page-head stage-1"><h1>Inbox</h1></header>
+      <div class="stage-2">
+        {fresh.length > 0 && <section class="inbox-section" aria-labelledby="new-h"><h2 id="new-h" class="inbox-group">New <span class="count" aria-hidden="true">{fresh.length}</span><span class="sr-only">, {plural(fresh.length, 'item')}</span></h2><ol class="inbox-list">{fresh.map((i) => row(i, true))}</ol></section>}
+        <AlsoNew app={app} fresh={fresh} />
+        {days.map(([d, list]) => <section class="inbox-section" key={d} aria-label={d}><h2 class="inbox-group">{d}</h2><ol class="inbox-list">{list.map((i) => row(i, false))}</ol></section>)}
+        {items.length >= 50 && <p class="hint inbox-foot">The inbox keeps your newest 60 items.</p>}
+        {!items.length && <Empty title="Nothing in your inbox yet.">@mentions of you, requests for your teams, and replies to what you started show up here.</Empty>}
+      </div>
     </main>
   );
 }
@@ -115,7 +117,7 @@ export function MePage() {
   const mine = app.project.teams.filter((t) => savedTeams.includes(t.id));
   return (
     <main class="page narrow me-page" id="main" tabindex="-1">
-      <header class="me-head">
+      <header class="me-head stage-1">
         <Avatar name={savedName} size={48} />
         <div><h1>{savedName}</h1>
           <p class="quiet">Signed in with Google as {app.me.name}. {mine.length ? `You're ${app.me.admin ? 'a project admin and ' : ''}on ${andList(mine.map((t) => t.name))}.` : `${app.me.admin ? "You're a project admin. " : ''}You haven't picked a team yet.`}</p></div>
@@ -126,7 +128,7 @@ export function MePage() {
         <h2 id="you-h">Name and teams</h2>
         <label class="field"><span>Your name, as the team sees it</span><input value={name} onInput={(e) => setName(e.currentTarget.value)} maxLength={32} required autoComplete="name" /></label>
         <fieldset class="field"><legend>Your teams</legend><TeamPicker value={teams} onChange={setTeams} name="me-teams" people />
-          <p class="hint">Requests sent to your teams come to your inbox.</p></fieldset>
+          {!savedTeams.length && <p class="hint">Requests sent to your teams come to your inbox.</p>}</fieldset>
         <div class="form-actions start"><button class="btn primary" type="submit" disabled={saveSt.s === 'busy' || !changed || !name.trim()} aria-busy={saveSt.s === 'busy'}><BusyLabel busy={saveSt.s === 'busy'} idle="Save" doing="Saving…" /></button><ActNote st={saveSt} /></div>
       </form>
       <section class="me-sec" aria-labelledby="look-h">
@@ -134,26 +136,30 @@ export function MePage() {
         <div class="looks" role="radiogroup" aria-labelledby="look-h">
           {LOOKS.map(([k, l]) => (
             <label key={k} class={'look' + (theme === k ? ' on' : '')}>
-              <input type="radio" name="theme" checked={theme === k} onChange={() => { setTheme(k); switchTheme(k); }} />
+              <input type="radio" name="theme" checked={theme === k} onChange={() => { setTheme(k); switchTheme(k); applySkyTint(); }} />
               <span class={'look-swatch ' + k} aria-hidden="true"><i /><i /><i /></span><span>{l}</span>
             </label>
           ))}
         </div>
       </section>
-      <section class="me-sec" aria-labelledby="claude-h">
-        <h2 id="claude-h">Connect Claude</h2>
-        <p class="hint">Claude Code can read the portal, write progress notes, answer requests, and publish decisions to the repo. The portal marks everything it writes as your agent. Name where it runs, create a token, and run the command it gives you in a terminal.</p>
-        {!token ? (
-          <div class="inline-form"><input value={label} onInput={(e) => setLabel(e.currentTarget.value)} maxLength={60} aria-label="Where this agent runs" /><button type="button" class="btn" onClick={() => mint(async () => setToken(await mintAgentToken(app.relay, app.api.token, label)))} disabled={mintSt.s === 'busy' || !label.trim()} aria-busy={mintSt.s === 'busy'}><BusyLabel busy={mintSt.s === 'busy'} idle="Create a token" doing="Creating…" /></button><ActNote st={mintSt} /></div>
-        ) : (
-          <div class="token">
-            <p><b>Copy this now. It isn't shown again.</b> Anyone who has it can act as you in this portal and in deck review, so keep it out of repos and chats.</p>
-            <pre><code>{cmd}</code></pre>
-            <p class="row-actions"><button type="button" class="btn" onClick={() => copy(() => navigator.clipboard.writeText(cmd), 'Copied')}>Copy the command</button><ActNote st={copySt} /></p>
-          </div>
-        )}
-      </section>
       <DiscordSec app={app} />
+      <section class="me-sec" aria-label="Connect Claude">
+        <details class="fold me-fold" open={!!token || undefined}>
+          <summary>Connect Claude</summary>
+          <div class="me-fold-body">
+            <p class="hint">Claude Code can read the portal, write progress notes, answer requests, and publish decisions to the repo. Name where it runs, create a token, and run the command in a terminal.</p>
+            {!token ? (
+              <div class="inline-form"><input value={label} onInput={(e) => setLabel(e.currentTarget.value)} maxLength={60} aria-label="Where this agent runs" /><button type="button" class="btn" onClick={() => mint(async () => setToken(await mintAgentToken(app.relay, app.api.token, label)))} disabled={mintSt.s === 'busy' || !label.trim()} aria-busy={mintSt.s === 'busy'}><BusyLabel busy={mintSt.s === 'busy'} idle="Create a token" doing="Creating…" /></button><ActNote st={mintSt} /></div>
+            ) : (
+              <div class="token">
+                <p><b>Copy this now. It isn't shown again.</b> Anyone who has it can act as you in this portal and in deck review, so keep it out of repos and chats.</p>
+                <pre><code>{cmd}</code></pre>
+                <p class="row-actions"><button type="button" class="btn" onClick={() => copy(() => navigator.clipboard.writeText(cmd), 'Copied')}>Copy the command</button><ActNote st={copySt} /></p>
+              </div>
+            )}
+          </div>
+        </details>
+      </section>
     </main>
   );
 }
@@ -169,20 +175,28 @@ function DiscordSec({ app }) {
   const m = (app.ix.meta && app.ix.meta.discord) || {};
   const admin = typeof cfg === 'object' && app.me.admin;
   const missing = admin && PIECES.some(([k]) => !cfg[k]);
+  const chat = bridgeLines(app.project, (iso) => new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
+  const needsAdminLook = admin && (missing || errorNow(m));
   return (
     <section class="me-sec" aria-labelledby="discord-h">
       <h2 id="discord-h">Discord</h2>
-      <p class="hint">{line}</p>
-      {admin && <>
-        <dl class="facts discord-facts">
-          {PIECES.map(([k, label]) => <div key={k}><dt>{label}</dt><dd><Lockup state={cfg[k] ? 'done' : 'open'}>{cfg[k] ? 'Set up' : 'Not set up'}</Lockup></dd></div>)}
-          <div><dt>Last read of #updates</dt><dd>{m.lastSync ? <><time dateTime={m.lastSync} title={new Date(m.lastSync).toLocaleString()}>{ago(m.lastSync)}</time>{syncSays(m.lastSyncResult) ? `: ${syncSays(m.lastSyncResult)}` : ''}</> : <span class="placeholder">Not yet</span>}</dd></div>
-          {botOn(cfg) && <div><dt>Team channels</dt><dd>{teamChannelsSays(app.project, cfg)}</dd></div>}
-          {errorNow(m) && <div><dt>Last error</dt><dd><Lockup state="fail">{m.lastError}{m.lastErrorAt && <> <time class="quiet" dateTime={m.lastErrorAt} title={new Date(m.lastErrorAt).toLocaleString()}>{ago(m.lastErrorAt)}</time></>}</Lockup></dd></div>}
-        </dl>
-        {missing && <p class="hint">To set up a missing piece, follow "Set up the Discord bot" in PORTAL.md in the relay's repo.</p>}
-      </>}
       {botOn(cfg) && app.me.discordCode && <MyDiscord app={app} cfg={cfg} />}
+      <details class="fold me-fold" open={needsAdminLook || undefined}>
+        <summary>{admin ? 'Bot and chat bridge status' : 'How Discord connects to this portal'}</summary>
+        <div class="me-fold-body">
+          <p class="hint">{line}</p>
+          {chat && <><p class="hint">{chat.what}</p><p class="hint">{chat.status}</p></>}
+          {admin && <>
+            <dl class="facts discord-facts">
+              {PIECES.map(([k, label]) => <div key={k}><dt>{label}</dt><dd><Lockup state={cfg[k] ? 'done' : 'open'}>{cfg[k] ? 'Set up' : 'Not set up'}</Lockup></dd></div>)}
+              <div><dt>Last read of #updates</dt><dd>{m.lastSync ? <><time dateTime={m.lastSync} title={new Date(m.lastSync).toLocaleString()}>{ago(m.lastSync)}</time>{syncSays(m.lastSyncResult) ? `: ${syncSays(m.lastSyncResult)}` : ''}</> : <span class="placeholder">Not yet</span>}</dd></div>
+              {botOn(cfg) && <div><dt>Team channels</dt><dd>{teamChannelsSays(app.project, cfg)}</dd></div>}
+              {errorNow(m) && <div><dt>Last error</dt><dd><Lockup state="fail">{m.lastError}{m.lastErrorAt && <> <time class="quiet" dateTime={m.lastErrorAt} title={new Date(m.lastErrorAt).toLocaleString()}>{ago(m.lastErrorAt)}</time></>}</Lockup></dd></div>}
+            </dl>
+            {missing && <p class="hint">To set up a missing piece, follow "Set up the Discord bot" in PORTAL.md in the relay's repo.</p>}
+          </>}
+        </div>
+      </details>
       {admin && botOn(cfg) && <DiscordPeople app={app} />}
     </section>
   );
@@ -203,7 +217,7 @@ function MyDiscord({ app, cfg }) {
       <p class="hint">Notes from your Discord updates use your portal name and teams.</p>
     </>
   );
-  if (!connectOn(cfg)) return <p class="hint">To link your Discord account, type <code>/link {app.me.discordCode}</code> in the club Discord server. Then notes from your Discord updates use your portal name and teams. The code changes every day.</p>;
+  if (!connectOn(cfg)) return <p class="hint">Type <code>/link {app.me.discordCode}</code> in the club Discord server so your Discord updates use your portal name and teams. The code changes daily.</p>;
   // The relay answers with Discord's sign-in page; the browser goes there and Discord sends it back to
   // Profile (lib/discordoauth.mjs).
   const connect = () => run(async () => { const { url } = await app.api.post('/discord/connect'); location.assign(url); });
@@ -213,7 +227,7 @@ function MyDiscord({ app, cfg }) {
         <button type="button" class="btn" disabled={busy} aria-busy={busy} onClick={connect}><BusyLabel busy={busy} idle="Connect Discord" doing="Opening Discord…" /></button>
         <ActNote st={st} />
       </div>
-      <p class="hint">Discord asks you to let the portal see your Discord name, then sends you back here. After that, notes from your Discord updates use your portal name and teams. You can also type <code>/link {app.me.discordCode}</code> in the club Discord server; that code changes every day.</p>
+      <p class="hint">Link your Discord account so updates you post there use your portal name and teams. You can also type <code>/link {app.me.discordCode}</code> in Discord (changes daily).</p>
     </>
   );
 }
@@ -224,27 +238,33 @@ function DiscordPeople({ app }) {
   const rows = rosterRows(app.ix, app.project);
   const [act, st] = useAct();
   const people = Object.values(app.ix.people || {}).sort((a, b) => a.name.localeCompare(b.name));
-  if (!rows.length) return <p class="hint">Nobody has posted in #updates or used /join yet.</p>;
+  const needsConfirm = rows.some((r) => r.how === 'name');
   return (
-    <>
-      <h3 class="sub-h">People on Discord</h3>
-      <ul class="discord-people">
-        {rows.map((r) => (
-          <li key={r.uid}>
-            <span class="dp-name"><b>{r.name}</b>{r.discordName && r.discordName !== r.name && <span class="quiet"> (Discord: {r.discordName})</span>}{r.teams.length ? <span class="quiet">, {r.teams.join(' and ')}</span> : <span class="quiet">, no team yet</span>}{r.how && HOW[r.how] && <span class="quiet">, {HOW[r.how]}</span>}{r.asking && <span class="quiet">, waiting on an answer</span>}</span>
-            {r.how === 'name' && <span class="dp-match">
-              <button type="button" class="btn sm" aria-label={`Confirm that ${r.discordName || 'this Discord account'} is ${r.name}`} onClick={() => act(() => app.api.op({ op: 'discord_person', uid: r.uid, confirm: true }), 'Confirmed')}>Confirm</button>
-              <button type="button" class="btn sm" aria-label={`Undo the name match with ${r.name}`} onClick={() => act(() => app.api.op({ op: 'discord_person', uid: r.uid, key: null }), 'Undone')}>Undo</button>
-            </span>}
-            <label class="dp-link">Linked to <select value={r.key || ''} onChange={(e) => act(() => app.api.op({ op: 'discord_person', uid: r.uid, key: e.currentTarget.value || null }), 'Saved')}>
-              <option value="">Nobody</option>
-              {people.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
-            </select></label>
-            <button type="button" class="btn sm" onClick={() => act(() => app.api.op({ op: 'discord_person', uid: r.uid, remove: true }), 'Removed')}>Remove</button>
-          </li>
-        ))}
-      </ul>
-      <ActNote st={st} />
-    </>
+    <details class="fold me-fold" open={needsConfirm || undefined}>
+      <summary>People on Discord{rows.length ? ` (${rows.length})` : ''}</summary>
+      <div class="me-fold-body">
+        {!rows.length ? <p class="hint">Nobody has posted in #updates or used /join yet.</p> : (
+          <ul class="discord-people">
+            {rows.map((r) => (
+              <li key={r.uid}>
+                <span class="dp-name"><b>{r.name}</b>{r.discordName && r.discordName !== r.name && <span class="quiet"> (Discord: {r.discordName})</span>}{r.teams.length ? <span class="quiet">, {r.teams.join(' and ')}</span> : <span class="quiet">, no team yet</span>}{r.how && HOW[r.how] && <span class="quiet">, {HOW[r.how]}</span>}{r.access && <span class="quiet">, {ACCESS[r.access]}</span>}{r.asking && <span class="quiet">, waiting on an answer</span>}</span>
+                <div class="dp-controls">
+                  {r.how === 'name' && <span class="dp-match">
+                    <button type="button" class="btn sm" aria-label={`Confirm that ${r.discordName || 'this Discord account'} is ${r.name}`} onClick={() => act(() => app.api.op({ op: 'discord_person', uid: r.uid, confirm: true }), 'Confirmed')}>Confirm</button>
+                    <button type="button" class="btn sm" aria-label={`Undo the name match with ${r.name}`} onClick={() => act(() => app.api.op({ op: 'discord_person', uid: r.uid, key: null }), 'Undone')}>Undo</button>
+                  </span>}
+                  <label class="dp-link">Linked to <select value={r.key || ''} onChange={(e) => act(() => app.api.op({ op: 'discord_person', uid: r.uid, key: e.currentTarget.value || null }), 'Saved')}>
+                    <option value="">Nobody</option>
+                    {people.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
+                  </select></label>
+                  <button type="button" class="btn sm" onClick={() => act(() => app.api.op({ op: 'discord_person', uid: r.uid, remove: true }), 'Removed')}>Remove</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <ActNote st={st} />
+      </div>
+    </details>
   );
 }

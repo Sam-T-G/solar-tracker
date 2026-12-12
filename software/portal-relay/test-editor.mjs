@@ -1,5 +1,4 @@
-// node test-editor.mjs: the section editor's pure parts (client/portal/sectiondoc.js and classify.js,
-// from the design pass, with its tests), its edits racing the Discord intake in real Yjs, and the Tidy
+// node test-editor.mjs: the section editor's pure parts (client/portal/sectiondoc.js and classify.js), its edits racing the Discord intake in real Yjs, and the Tidy
 // up endpoint (lib/tidy.mjs) against a local relay with a stand-in for Claude's Messages API.
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -35,7 +34,7 @@ for (const kind of ['progress', 'meeting', 'test']) {
 }
 eq('decision table kept as written under Options', sectionOf(parse(TEMPLATES.decision, 'decision'), 'options').blocks[0].type, 'raw');
 
-// ---------- Mapping (the design pass's sectiondoc tests).
+// ---------- Mapping (sectiondoc tests).
 const T = TEMPLATES.progress;
 const add = (t, key, v, o) => apply(t, addItem(t, parse(t), key, v, o).ops);
 let t = add(T, 'did', 'Wired the LDR divider');
@@ -85,7 +84,7 @@ eq('filling a label', apply(tst, editItem(tp.parts[0].blocks[0], 'R-3')), tst.re
 const st = sectionOf(tp, 'steps');
 eq('a numbered step gets the next number', apply(tst, insertAfter(st, itemsOf(st)[0], 'Wait').ops), tst.replace('1. Power it\n', '1. Power it\n2. Wait\n'));
 
-// ---------- Races in real Yjs (the design pass's merge-test): a person files lines while the Discord
+// ---------- Races in real Yjs (the merge test): a person files lines while the Discord
 // intake writes the same note, using the intake's real applyLines (lib/portaldoc.mjs) and insertItems
 // (lib/intake.mjs). Each scenario runs both client-id orders, since Yjs orders same-spot inserts by id.
 const HEADS = { did: '## What we did', results: '## Results', problems: '## Problems and blockers', next: '## Next' };
@@ -118,7 +117,7 @@ for (const [pid, bid, order] of [[1, 2, 'person id lower'], [2, 1, 'bot id lower
   check(separate(race(T, file('next', 'Order servos'), file('next', 'Calibrate LDRs'), pid, bid), ['- [ ] Order servos', '- [ ] Calibrate LDRs']), `two people file into the same empty section (${order})`);
 }
 
-// ---------- Formatting a filed line (the design pass's cases): units from the short list only,
+// ---------- Formatting a filed line: units from the short list only,
 // numbers never change, links and code untouched.
 for (const [i, want] of [
   ['panel puts out 5v', 'Panel puts out 5 V'],
@@ -148,6 +147,7 @@ const CASES = [
   ['results', 'LDR A0 reads 812 under the lamp and 140 covered'], ['results', 'Bracket hole came out 0.4 mm too small'], ['results', 'Tracking error was about 3° over an hour'],
   ['results', 'Battery lasted 6 hours on the bench'], ['results', 'Drop test failed at 1 m'], ['results', 'Print took 2 h 15 min at 0.2 mm layers'],
   ['results', 'The new gear ratio gives 12 rpm at the output'],
+  ['results', 'Serial shows left 498 right 512 under the lamp'], ['results', 'The OLED displayed 23.4 degrees after warmup'],
   ['problems', 'The tilt servo is stuck at 90 degrees'], ['problems', 'Bracket cracked when we tightened the bolt'], ['problems', 'Why does the ESP32 reset when both servos move?'],
   ['problems', "Can't get the I2C display to show anything"], ['problems', 'The 3D printer is jammed again'], ['problems', 'Wires keep coming loose from the terminal block'],
   ['problems', 'Not sure which pins are safe to use for PWM?'], ['problems', 'Readings drift a lot when clouds pass'], ['problems', 'Still waiting on the bearings from the shop'],
@@ -164,8 +164,7 @@ const HELD_OUT = [
   ['problems', 'The ESP32 keeps dropping off wifi'], ['problems', 'Is the 5 V regulator big enough for two servos?'], ['problems', 'Gear teeth stripped on the second print'],
   ['next', 'Need a second multimeter for Thursday'], ['next', 'Check the solder joints on the LDR board'], ['next', 'Will rerun the sweep with the lid on'],
 ];
-// Lines from the design pass (DESIGN.md): its 30 test sentences and 25 held-out lines (DESIGN_SET, the
-// rules were fitted to most of them), and FRESH, 20 lines written after its rules were last changed
+// DESIGN_SET: 30 test sentences and 25 held-out lines (the rules were fitted to most of them), and FRESH, 20 lines written after its rules were last changed
 // that nobody tuned against.
 const DESIGN_SET = [
   ['did', 'Wired the second LDR divider on the breadboard'], ['did', 'Kai soldered the header pins onto the ESP32'], ['did', 'Printed the servo bracket at 40% infill'],

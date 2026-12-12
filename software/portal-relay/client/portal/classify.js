@@ -1,7 +1,6 @@
 // Which section a one-line update belongs in, guessed on the phone as it is typed: plain rules, no
 // network, no model. A pure function, so test-editor.mjs checks it against real-sounding lines.
-// The rules are the design pass's (scratchpad editor/classifier.mjs), plus a decision category for
-// meeting notes and decisions. formatLine and splitPaste are the design pass's too.
+// It also has a decision category for meeting notes and decisions, and formatLine and splitPaste.
 //
 // Categories use the intake's keys: did, results, problems, next, and decision. Each signal adds
 // points; the most points wins, ties go decision, problems, next, did, results (a problem or a plan
@@ -28,7 +27,7 @@ const PROBLEM_WORDS = /\b(?:broke|broken|breaks|crack(?:ed|s|ing)?|snapped|stuck
 const QUESTION_WORDS = /^(?:why|how do|how does|how can|what if|is it|is the|are the|does|do we|can we|should we|could we|any idea)\b|\bwhy\b/;
 
 // Results: measuring words, test outcomes, and how something behaved.
-const RESULT_WORDS = /\b(?:measured|measurement|measures|reads|reading|readings|got \d|logged|recorded|averag\w*|peak\w*|max(?:imum)?|min(?:imum)? of|output|outputs|puts out|drew|draws|draw of|came out|comes out|results?|passed|failed|works|worked|working|tracks|tracked|followed|follows|accura\w*|within|error of|efficien\w*|faster|slower|improv\w*|dropped|rose|increased|decreased|went (?:up|down)|stable|steady|holds|held|took \d+|takes \d+|lasted|charged|voltage of|current of)\b/g;
+const RESULT_WORDS = /\b(?:measured|measurement|measures|reads|reading|readings|shows|showed|displays|displayed|got \d|logged|recorded|averag\w*|peak\w*|max(?:imum)?|min(?:imum)? of|output|outputs|puts out|drew|draws|draw of|came out|comes out|results?|passed|failed|works|worked|working|tracks|tracked|followed|follows|accura\w*|within|error of|efficien\w*|faster|slower|improv\w*|dropped|rose|increased|decreased|went (?:up|down)|stable|steady|holds|held|took \d+|takes \d+|lasted|charged|voltage of|current of)\b/g;
 
 // Decisions: the team picked something (meeting notes and decisions have a section for it).
 const DECISION_WORDS = /\b(?:decided|we'?ll go with|going with|went with|chose|chosen|picked|agreed|settled on|voted)\b/;
@@ -81,7 +80,7 @@ export function classify(raw) {
   return { cat: top, sure: score[top] >= 3 && score[top] - score[second] >= 2, score };
 }
 
-// A pasted block as lines to check before they go in (the design pass's splitPaste): one line per
+// A pasted block as lines to check before they go in (splitPaste): one line per
 // item, with list marks (-, *, +, •, 1., 1)), checkboxes, and a leading "> " taken off. A line that
 // names a section ("Results:", "## Next", "Problems") files the lines after it there; a checkbox line
 // is a next step; any other line gets classify(). Returns null for a single line, so a sentence pasted

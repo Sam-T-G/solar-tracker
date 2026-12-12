@@ -1,41 +1,41 @@
 /* ---------- Photos and files on a doc (files.jsx) */
-.attachments { margin-top: 36px; }
+.attachments { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--line-soft); }
+.attachments.is-empty { margin-top: 20px; padding-top: 0; border-top: 0; }
+.att-add-quiet { margin-left: -8px; color: var(--muted); font-weight: 500; }
+@media (hover: hover) { .att-add-quiet:hover { color: var(--ink); } }
 .att-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-.att-head h2 { margin: 0; font-size: 18px; line-height: 24px; }
+.att-head h2 { margin: 0; font-size: 17px; line-height: 24px; }
 .att-head h2 .quiet { font-weight: 500; color: var(--muted); }
-/* With nothing attached: one muted line. Dropping still works anywhere on the page (.drop-target). */
-.att-hint { margin: -4px 0 0; font-size: 14px; line-height: 20px; color: var(--muted); }
 
-/* Photos: a justified-feeling grid of 4:3 frames, the caption under each. */
-.shots { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 16px 12px; }
+/* Photos: 4:3 frames with crisp border and caption below */
+.shots { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 16px 12px; }
 .shot { display: grid; gap: 6px; align-content: start; }
-.shot-btn { display: block; width: 100%; padding: 0; border: 0; background: none; border-radius: 8px; cursor: zoom-in; }
-.shot-frame { display: block; width: 100%; max-height: 220px; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 8px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); }
+.shot-btn { display: block; width: 100%; padding: 0; border: 0; background: none; border-radius: 10px; cursor: zoom-in; }
+.shot-frame { display: block; width: 100%; max-height: 220px; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 10px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); }
 .shot-frame img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform var(--sp-2) var(--ease); }
 @media (hover: hover) { .shot-btn:hover .shot-frame img { transform: scale(1.03); } }
 .shot-btn:active .shot-frame img { opacity: .88; }
-/* A photo fades in over its gray frame the first time it loads (files.jsx landed), instead of a hard cut. */
 .pic-in { animation: fade var(--fx-3) var(--ease); }
 .shot-skel { width: 100%; height: 100%; border-radius: 0; }
-.shot-err { display: grid; place-items: center; height: 100%; padding: 8px; color: var(--muted); font-size: 14px; text-align: center; }
-.shot-cap { margin: 0; font-size: 14px; line-height: 20px; color: var(--body); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.shot-err { display: grid; place-items: center; height: 100%; padding: 8px; color: var(--muted); font-size: 13px; text-align: center; }
+.shot-cap { margin: 0; font-size: 13.5px; line-height: 19px; color: var(--body); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 
-/* Files: ruled rows with a type tag, the name, and Download. */
-.files { list-style: none; margin: 16px 0 0; padding: 0; }
-.shots + .files { margin-top: 24px; }
-.file-row { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 10px 0; box-shadow: inset 0 -1px 0 var(--line); }
+/* Files: ruled hardware-tag rows inside a subtle inset panel */
+.files { list-style: none; margin: 16px 0 0; padding: 0; border-radius: 10px; background: var(--raised-2); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.shots + .files { margin-top: 20px; }
+.file-row { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 10px 14px; box-shadow: inset 0 -1px 0 var(--line); }
 .file-row:last-child { box-shadow: none; }
-.file-ic { display: grid; place-items: center; width: 48px; height: 40px; border-radius: 8px; background: var(--well); color: var(--ink); font: 700 12px/1 var(--font); letter-spacing: .02em; }
+.file-ic { display: grid; place-items: center; width: 48px; height: 38px; border-radius: 8px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font: 600 11.5px/1 var(--mono); letter-spacing: .02em; }
 .file-main { display: grid; min-width: 0; }
-.file-main b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.file-main small { color: var(--muted); font-size: 14px; }
+.file-main b { font-weight: 500; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.file-main small { color: var(--muted); font-size: 13px; }
 .file-acts { display: flex; align-items: center; gap: 4px; }
 .file-row .act-note, .file-row .act-error { grid-column: 2 / -1; }
 
-/* Uploads in progress: a bar per file, an error with Try again in place. */
+/* Uploads in progress */
 .uploads { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 8px; }
-.upload { display: grid; grid-template-columns: minmax(0, 1fr) 160px 56px; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 8px; background: var(--well); font-size: 14px; }
-.upload.failed { grid-template-columns: minmax(0, 1fr) auto; }
+.upload { display: grid; grid-template-columns: minmax(0, 1fr) 160px 56px; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 10px; background: var(--raised-2); box-shadow: inset 0 0 0 1px var(--line); font-size: 14px; }
+.upload.failed { grid-template-columns: minmax(0, 1fr) auto; background: var(--bad-soft); }
 .upload.failed .act-error { grid-column: 1; margin: 0; }
 .upload-acts { display: flex; gap: 4px; grid-row: 1 / 3; grid-column: 2; }
 .upload-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--ink); }
@@ -43,31 +43,29 @@
 .upload-bar span { display: block; height: 100%; background: var(--ink); transform-origin: left; transition: transform var(--sp-1) var(--ease); }
 .upload-pct { text-align: right; font-variant-numeric: tabular-nums; }
 
-/* Pictures written into the doc. */
-.prose img[data-file] { display: block; max-width: 100%; max-height: 560px; margin: 16px 0; border-radius: 8px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); }
+/* Inline images in doc prose */
+.prose img[data-file] { display: block; max-width: 100%; max-height: 560px; margin: 16px 0; border-radius: 10px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); }
 .prose img[data-file]:not([src]) { width: 100%; height: 200px; }
 .prose img.gone { height: auto; padding: 12px; color: var(--muted); font-size: 14px; }
 
-/* The viewer. */
+/* Photo viewer */
 .viewer { display: grid; gap: 16px; }
 .viewer-stage { position: relative; display: grid; place-items: center; min-height: 240px; max-height: 64vh; border-radius: 12px; background: var(--well); overflow: hidden; }
 .viewer-stage img { display: block; max-width: 100%; max-height: 64vh; object-fit: contain; }
 .viewer-skel { width: 100%; height: 360px; border-radius: 0; }
-/* Next and Previous: the new photo comes in from the side it was in (data-dir, set by the arrows and
-   arrow keys). With reduced motion --rise is 0, so it only fades. */
 @keyframes from-right { from { opacity: 0; transform: translateX(calc(var(--rise) * 1.33)); } }
 @keyframes from-left { from { opacity: 0; transform: translateX(calc(var(--rise) * -1.33)); } }
 .viewer-stage img[data-dir="1"] { animation: from-right var(--enter) var(--ease); }
 .viewer-stage img[data-dir="-1"] { animation: from-left var(--enter) var(--ease); }
-.viewer-prev, .viewer-next { position: absolute; top: 50%; translate: 0 -50%; background: var(--raised); box-shadow: var(--e2); }
+.viewer-prev, .viewer-next { position: absolute; top: 50%; translate: 0 -50%; background: var(--raised); border: 1px solid var(--line); box-shadow: var(--e2); }
 .viewer-prev { left: 12px; } .viewer-next { right: 12px; }
 .viewer-cap { display: grid; gap: 4px; }
-.viewer-meta { margin: 0; color: var(--muted); font-size: 14px; }
+.viewer-meta { margin: 0; color: var(--muted); font-size: 13px; }
 .viewer-acts { display: flex; align-items: center; gap: 8px; }
 .viewer-acts .spacer { flex: 1; }
 .btn.text.rm { color: var(--bad); }
 
-/* Drop anywhere: the page dims and says where the files go. */
+/* Full-page drop overlay */
 .drop-target { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 24px; background: color-mix(in oklab, var(--ground), transparent 12%); pointer-events: none; animation: fade var(--fx-2) var(--ease); }
 .drop-target p { display: grid; gap: 6px; margin: 0; padding: 32px 40px; max-width: 480px; border: 2px dashed var(--ink); border-radius: 16px; background: var(--raised); box-shadow: var(--e3); text-align: center; }
 .drop-target b { font-size: 20px; line-height: 28px; color: var(--ink); }
@@ -76,8 +74,8 @@
 @media (max-width: 760px) {
   .att-head .btn { height: 44px; }
   .shots { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px; }
-  .file-row { grid-template-columns: 40px minmax(0, 1fr); }
-  .file-ic { width: 40px; }
+  .file-row { grid-template-columns: 42px minmax(0, 1fr); padding: 10px 12px; }
+  .file-ic { width: 42px; }
   .file-acts { grid-column: 2; }
   .upload { grid-template-columns: minmax(0, 1fr) 48px; }
   .upload-bar { grid-column: 1 / -1; grid-row: 2; }

@@ -13,8 +13,10 @@
 //   POST /api/p/<project>/file?doc=&name=&caption=&w=&h=   the raw bytes of a photo or file for a doc
 //   GET  /api/p/<project>/file/<doc>/<file> the file's bytes (members only, like everything else here)
 //   POST /api/p/<project>/tidy              {kind, text}: Claude splits pasted notes into section items (tidy.mjs)
-//   POST /api/p/<project>/discord/sync      Cloud Scheduler: read #updates into drafts (X-Sync-Key, no Bearer)
+//   POST /api/p/<project>/discord/sync      Cloud Scheduler: read #updates and the team channels into drafts,
+//                                           then catch up the chat bridge (X-Sync-Key, no Bearer)
 //   POST /api/p/<project>/discord/connect   a person (not an agent) gets Discord's authorize URL (discordoauth.mjs)
+//   POST /api/p/<project>/discord/access    {yes} a person (not an agent) answers the Discord link /access left (access.mjs)
 //   GET  /api/p/<project>/metrics           ?from=&to=&by=person|team|day&person= contribution counts (metrics.mjs)
 //   GET  /api/p/<project>/metrics/events    ?date=YYYY-MM-DD that day's raw events as NDJSON (admins only)
 import { timingSafeEqual, createHash } from 'node:crypto';
@@ -29,6 +31,8 @@ import { linkCode } from './discordpeople.mjs';
 import * as M from './metrics.mjs';
 import * as tidy from './tidy.mjs';
 import * as oauth from './discordoauth.mjs';
+import * as bridge from './bridge.mjs';
+import * as access from './access.mjs';
 
 const MAX_BODY = 262144;
 function json(res, code, obj) { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); }
@@ -96,7 +100,9 @@ async function upload(p, who, req, res, url) {
   } finally { free(); }
 }
 async function download(p, req, res, docId, fileId) {
-  const f = /^[0-9a-f]{12}$/.test(docId || '') && /^[0-9a-f]{16}$/.test(fileId || '') ? await D.attachedFile(p, docId, fileId) : null;
+  // A doc's attachment, or a photo the chat bridge copied from Discord (docId is then its channel's holder id).
+  const ok = /^[0-9a-f]{12}$/.test(docId || '') && /^[0-9a-f]{16}$/.test(fileId || '');
+  const f = ok ? (await D.attachedFile(p, docId, fileId)) || (await bridge.chatFile(p, docId, fileId)) : null;
   if (!f) { json(res, 404, { error: 'no such file' }); return; }
   let got;
   try { got = await files.open(D.filePath(p, docId, fileId)); } catch (e) { console.error('file get', docId, fileId, e.message); json(res, 502, { error: "The file didn't load. Try again in a minute." }); return; }
@@ -118,8 +124,12 @@ async function discordSync(p, req, res) {
   if (!key) { json(res, 503, { error: 'the Discord sync key is not set' }); return; }
   if (!timingSafeEqual(digest(req.headers['x-sync-key'] || ''), digest(key))) { json(res, 401, { error: 'wrong sync key' }); return; }
   if (!discord.botReady(p)) { json(res, 503, { error: 'the Discord bot is not set up (token and channel ids)' }); return; }
-  if (intake.busy(p)) { json(res, 409, { error: 'a sync is already running' }); return; }
+  // A run the listener started may be going (intake.mjs runs one at a time): then this call skips the
+  // intake, which that run covers, and still does the chat bridge's catch-up.
   const out = await intake.sync(p);
+  // The chat bridge's catch-up: Discord messages the listener missed, and portal messages that didn't
+  // reach Discord. A failure here is recorded on the Profile page and never fails the intake's answer.
+  try { const b = await bridge.catchUp(p); if (b) out.bridge = b; } catch (e) { console.error('bridge catch-up', e.message); out.bridge = { error: e.message }; }
   json(res, 200, out);
 }
 
@@ -138,9 +148,16 @@ export async function handle(req, res, url) {
     if (!who.clubs.includes(p.club)) { json(res, 403, { error: `${who.name} is not on the ${p.name} member list. Ask an admin to add you.` }); return true; }
     const [, , , what, arg] = parts;
     if (!what && req.method === 'GET') {
-      json(res, 200, { project: publicProject(p), me: { key: D.keyOf(who.email), name: who.name, via: who.via, label: who.label || '', admin: auth.isAdmin(who.email), ...(who.via === 'person' && discord.botReady(p) ? { discordCode: linkCode(p, D.keyOf(who.email)) } : {}) } });
+      // A person opening the portal has signed in (access.mjs never replaces them), and sees the
+      // Discord link /access left for them to confirm, if any.
+      let discordAsk = null;
+      if (who.via === 'person') {
+        try { await auth.markSignedIn(who.email, [p.club]); discordAsk = await access.promptFor(p, who); } catch (e) { console.error('portal sign-in', e.message); }
+      }
+      json(res, 200, { project: { ...publicProject(p), discordBridge: await bridge.status(p) }, me: { key: D.keyOf(who.email), name: who.name, via: who.via, label: who.label || '', admin: auth.isAdmin(who.email), ...(who.via === 'person' && discord.botReady(p) ? { discordCode: linkCode(p, D.keyOf(who.email)) } : {}), ...(discordAsk ? { discordAsk } : {}) } });
       return true;
     }
+    if (what === 'discord' && arg === 'access' && parts.length === 5 && req.method === 'POST') { const out = await access.answer(p, who, await body(req)); json(res, out.status, out.body); return true; }
     if (what === 'discord' && arg === 'connect' && parts.length === 5 && req.method === 'POST') { req.resume(); const out = await oauth.connect(p, who, req); json(res, out.status, out.body); return true; }
     if (what === 'tidy' && req.method === 'POST') { const out = await tidy.request(who, await body(req)); json(res, out.status, out.body); return true; }
     if (what === 'file' && req.method === 'POST') { await upload(p, who, req, res, url); return true; }

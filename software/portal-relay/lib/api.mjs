@@ -44,6 +44,7 @@ export async function handle(req, res, url, pages) {
       let g; try { g = await auth.verifyGoogle(credential); } catch (e) { json(res, 401, { error: 'Google sign-in did not verify: ' + e.message }); return true; }
       const clubs = await auth.clubsOf(g.email);
       if (!clubs.length) { json(res, 403, { error: `${g.email} is not on any club's list yet. Ask a club admin to add you.`, email: g.email }); return true; }
+      try { await auth.markSignedIn(g.email, clubs); } catch (e) { console.error('sign-in mark', e.message); }
       const name = await auth.nameIn(clubs[0], g.email, g.name);
       json(res, 200, { token: auth.mintSession(g.email, name), name, email: g.email, clubs, picture: g.picture });
       return true;
