@@ -4,15 +4,15 @@
 import { Fragment } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useApp, useRoom, useYVersion, usePresence, useArrived, useLate, settled, setAware, href } from './state.jsx';
-import { Avatar, Who, Composer, SkelRows, IconBtn, PageHere, Faces, ICON, team, saying, arrivedClass } from './ui.jsx';
+import { Avatar, Who, TeamGlyph, Composer, SkelRows, IconBtn, PageHere, Faces, ICON, team, saying, arrivedClass } from './ui.jsx';
 import { clock, dayLabel, mdInline, debounce, plural, calm } from './util.js';
+import { fileUrl } from './files.jsx';
 
 const prevMonth = (m) => { const y = +m.slice(0, 4), mo = +m.slice(4); return mo === 1 ? `${y - 1}12` : `${y}${String(mo - 1).padStart(2, '0')}`; };
 const monthName = (m) => new Date(+m.slice(0, 4), +m.slice(4) - 1, 1).toLocaleDateString([], { month: 'long', year: 'numeric' });
 const GROUP_MS = 5 * 60000;
 // Message text without markdown marks, for the one-line preview over the box.
 const plainText = (t) => String(t || '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`~#>]+/g, '').replace(/\s+/g, ' ').trim();
-const down = <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4v12M5 11l5 5 5-5" /></svg>;
 
 export function mentionables(app) {
   return [...Object.values(app.ix.people).map((p) => p.name), ...app.project.teams.map((t) => t.name), ...app.project.teams.map((t) => t.id), 'everyone'];
@@ -62,11 +62,21 @@ function applyTap(rx, opt, me) {
   return { ...rx, [opt.emoji]: opt.on ? [...keys, me] : keys };
 }
 
+// A photo the chat bridge copied from Discord. It comes through the same members-only file route as a
+// doc's photos, so it is fetched with the session and shown from a blob URL.
+function ChatPhoto({ app, f }) {
+  const [url, setUrl] = useState(null), [err, setErr] = useState(null);
+  useEffect(() => { let live = true; fileUrl(app, f.holder, f.id).then((u) => live && setUrl(u), (e) => live && setErr(e.message)); return () => { live = false; }; }, [f.holder, f.id]);
+  if (err) return <p class="quiet">{f.name}: {err}</p>;
+  return <span class="msg-photo" style={f.w && f.h ? { aspectRatio: `${f.w} / ${f.h}` } : undefined}>{url && <img src={url} alt={f.name} loading="lazy" />}</span>;
+}
+
 function Message({ m, month, channel, grouped, focus, onReply, arrived }) {
   const app = useApp();
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const mine = m.author.key === app.me.key && m.author.via === 'person';
+  // A message from Discord (the chat bridge) is changed in Discord, even when it's yours.
+  const mine = m.author.key === app.me.key && m.author.via === 'person' && !(m.discord && m.discord.in);
   const html = useMemo(() => (m.deleted ? '' : mdInline(m.text, mentionables(app), app.myName)), [m.text, m.deleted, app.myName]);
   const ref = { channel, month, id: m.id };
   const act = (body) => app.api.op({ ...body, ...ref }).catch((e) => app.toast(`That didn't go through: ${e.message}`));
@@ -126,6 +136,7 @@ function Message({ m, month, channel, grouped, focus, onReply, arrived }) {
         {m.deleted ? <p class="deleted">Message deleted.</p>
           : editing ? <Composer initial={m.text} submitLabel="Save" autoFocus compact label="Edit your message" onCancel={() => setEditing(false)} onSend={async (text) => { await app.api.op({ op: 'message_edit', ...ref, text }); setEditing(false); }} />
             : <div class="msg-text"><span dangerouslySetInnerHTML={{ __html: html }} />{m.edited && <span class="edited" title={`Edited ${new Date(m.edited).toLocaleString()}`}>(edited)</span>}</div>}
+        {!m.deleted && !editing && m.files && m.files.length > 0 && <div class="msg-photos">{m.files.map((f) => <ChatPhoto key={f.id} app={app} f={f} />)}</div>}
         <Reactions app={app} rx={rx} react={react} />
         {confirmDelete && <p class="confirm" role="alert">Delete this message for everyone? You can't undo this. <button type="button" class="btn danger sm" onClick={() => { act({ op: 'message_delete' }); setConfirmDelete(false); }}>Delete</button><button ref={keep} type="button" class="btn text sm" onClick={() => setConfirmDelete(false)}>Keep it</button></p>}
       </div>
@@ -185,7 +196,7 @@ function MonthBlock({ channel, month, focus, lastRead, onReply, onCount, current
 // message opens the channel scrolled up), and turns amber when new messages come in below.
 function Jump({ missed, onClick }) {
   const late = useLate();
-  return <button type="button" class={'jump' + (missed ? ' has-new' : '') + (late ? ' entered' : '')} onClick={onClick}>{down}{missed ? plural(missed, 'new message') : 'Jump to newest'}</button>;
+  return <button type="button" class={'jump' + (missed ? ' has-new' : '') + (late ? ' entered' : '')} onClick={onClick}>{ICON.arrowDown}{missed ? plural(missed, 'new message') : 'Jump to newest'}</button>;
 }
 
 // "Kai is typing…" fades in when someone starts. Who it names can change without another fade, and it
@@ -263,10 +274,7 @@ export function Channel({ channel, focus }) {
   const where = channel === 'all' ? 'Everyone' : team(app, channel).name;
   const typers = [...new Map(others.map((o) => [o.name + o.via, o])).values()];
   const empty = total === 0 && counts[current] === 0 && !canLoadOlder;
-  // A team channel's box says how to reach the whole team (@Circuitry puts the message in each
-  // member's inbox). A phone's box is too narrow for that, and the @ menu lists the team there too.
-  const narrow = typeof matchMedia === 'function' && matchMedia('(max-width: 520px)').matches;
-  const hint = channel === 'all' ? 'Message everyone' : narrow ? `Message ${where}` : `Message ${where}. Add @${where} to send it to each member's inbox`;
+  const hint = channel === 'all' ? 'Message everyone' : `Message ${where}`;
   return (
     <div class="channel">
       <div class="channel-scroll" ref={scroller} tabindex="0" aria-label={`Messages in ${where}`}>
@@ -300,13 +308,13 @@ export function ChatPage({ focus }) {
   const teams = [...app.project.teams].sort((a, b) => (mine.includes(b.id) ? 1 : 0) - (mine.includes(a.id) ? 1 : 0));
   return (
     <main class="page chat-page" id="main" tabindex="-1">
-      <header class="chat-head">
+      <header class="chat-head stage-1">
         <h1>Chat</h1>
         <PageHere />
       </header>
-      <nav class="tabs chan-tabs" aria-label="Channels">
+      <nav class="tabs chan-tabs stage-1" aria-label="Channels">
         <a href={href('chat/all')} class="on" aria-current="page">Everyone</a>
-        {teams.map((t) => { const n = unread(t.id); return <a key={t.id} href={href('team/' + t.id)}>{t.name}{n && <><ChanDot /><span class="sr-only">, new messages</span></>}</a>; })}
+        {teams.map((t) => { const n = unread(t.id); return <a key={t.id} href={href('team/' + t.id)}><TeamGlyph id={t.id} size={16} />{t.name}{n && <><ChanDot /><span class="sr-only">, new messages</span></>}</a>; })}
       </nav>
       <Channel channel="all" focus={focus} />
     </main>

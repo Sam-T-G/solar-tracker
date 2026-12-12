@@ -182,8 +182,8 @@ function Viewer({ d, photos, at, dir, onClose, onMove, onInsert }) {
         <div class="viewer-stage">
           {url ? <img key={url} src={url} alt={f.caption || f.name} data-dir={dir || undefined} /> : error ? <p class="act-error">{error}</p> : <span class="skel viewer-skel" />}
           {photos.length > 1 && <>
-            <IconBtn cls="viewer-prev" label="Previous photo" onClick={() => onMove(-1)}><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M12.5 4.5L7 10l5.5 5.5" /></svg></IconBtn>
-            <IconBtn cls="viewer-next" label="Next photo" onClick={() => onMove(1)}><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M7.5 4.5L13 10l-5.5 5.5" /></svg></IconBtn>
+            <IconBtn cls="viewer-prev" label="Previous photo" onClick={() => onMove(-1)}>{ICON.left}</IconBtn>
+            <IconBtn cls="viewer-next" label="Next photo" onClick={() => onMove(1)}>{ICON.right}</IconBtn>
           </>}
         </div>
         <form class="viewer-cap" onSubmit={saveCap}>
@@ -192,7 +192,7 @@ function Viewer({ d, photos, at, dir, onClose, onMove, onInsert }) {
         </form>
         <p class="viewer-meta">{f.name}, {size(f.size)}{f.w ? `, ${f.w} by ${f.h}` : ''}. Added by {f.by.name} {ago(f.at)}.</p>
         <div class="form-actions viewer-acts">
-          {may(app, d, f) && <button type="button" class="btn text rm" onClick={() => runRm(async () => { await app.api.op({ op: 'file_remove', id: d.id, file: f.id }); onClose(); })}>{ICON.trash}Remove</button>}
+          {may(app, d, f) && <button type="button" class="btn text rm" onClick={() => runRm(async () => { await app.api.op({ op: 'file_remove', id: d.id, file: f.id }); onClose(); })}>Remove</button>}
           <span class="spacer" />
           {onInsert && <button type="button" class="btn" onClick={() => { onInsert(f); onClose(); }}>Put it in the note</button>}
           <button type="button" class="btn primary" onClick={() => download(app, d.id, f)}>Download</button>
@@ -215,25 +215,28 @@ export function Attachments({ d, files: all, up, onInsert, ready = true }) {
   const arrived = useArrived(all.map((f) => f.id), ready);
   const cls = (f) => (arrived.has(f.id) ? ' entered' : '');
   const move = (n) => { setDir(n); setOpen((i) => (i + n + photos.length) % photos.length); };
+  const empty = all.length === 0 && up.list.length === 0;
   return (
-    <section class="attachments" aria-labelledby="att-h">
-      <div class="att-head">
-        <h2 id="att-h">Photos and files{all.length > 0 && <span class="quiet"> {all.length}</span>}</h2>
-        <button type="button" class="btn sm" onClick={() => pick.current.click()}>{ICON.plus}Add</button>
-        <input ref={pick} type="file" multiple accept={ACCEPT} hidden onChange={(e) => { up.add([...e.currentTarget.files]); e.currentTarget.value = ''; }} />
-      </div>
-      {up.list.length > 0 && <ul class="uploads" aria-live="polite">{up.list.map((u) => (
-        <li key={u.k} class={'upload' + (u.error ? ' failed' : '')}>
-          <span class="upload-name">{u.name}</span>
-          {u.error ? <><span class="act-error" role="alert">{u.error}</span><span class="upload-acts">{u.file && <button type="button" class="btn sm" onClick={() => up.retry(u)}>Try again</button>}<button type="button" class="btn sm text" onClick={() => up.dismiss(u)}>Dismiss</button></span></>
-            : <><span class="upload-bar" role="progressbar" aria-label={`Uploading ${u.name}`} aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(u.p * 100)}><span style={{ transform: `scaleX(${Math.max(0.04, u.p)})` }} /></span><span class="quiet upload-pct">{u.p >= 1 ? 'Saving' : Math.round(u.p * 100) + '%'}</span></>}
-        </li>))}</ul>}
-      {all.length === 0 && up.list.length === 0 ? (
-        <p class="att-hint">Drop photos or files on this page{onInsert ? ', or paste a photo into the text' : ''}. Up to 20 MB each, and only project members can open them.</p>
-      ) : <>
-        {photos.length > 0 && <ul class="shots" aria-label={plural(photos.length, 'photo')}>{photos.map((f, i) => <Thumb key={f.id} d={d} f={f} cls={cls(f)} onOpen={() => { setDir(0); setOpen(i); }} />)}</ul>}
-        {others.length > 0 && <ul class="files" aria-label={plural(others.length, 'file')}>{others.map((f) => <FileRow key={f.id} d={d} f={f} cls={cls(f)} />)}</ul>}
-      </>}
+    <section class={'attachments' + (empty ? ' is-empty' : '')} aria-labelledby={empty ? undefined : 'att-h'} aria-label={empty ? 'Photos and files' : undefined}>
+      <input ref={pick} type="file" multiple accept={ACCEPT} hidden onChange={(e) => { up.add([...e.currentTarget.files]); e.currentTarget.value = ''; }} />
+      {empty ? (
+        <button type="button" class="btn text sm att-add-quiet" onClick={() => pick.current.click()}>Add photos or files</button>
+      ) : (
+        <>
+          <div class="att-head">
+            <h2 id="att-h">Photos and files{all.length > 0 && <span class="quiet"> {all.length}</span>}</h2>
+            <button type="button" class="btn sm" onClick={() => pick.current.click()}>Add</button>
+          </div>
+          {up.list.length > 0 && <ul class="uploads" aria-live="polite">{up.list.map((u) => (
+            <li key={u.k} class={'upload' + (u.error ? ' failed' : '')}>
+              <span class="upload-name">{u.name}</span>
+              {u.error ? <><span class="act-error" role="alert">{u.error}</span><span class="upload-acts">{u.file && <button type="button" class="btn sm" onClick={() => up.retry(u)}>Try again</button>}<button type="button" class="btn sm text" onClick={() => up.dismiss(u)}>Dismiss</button></span></>
+                : <><span class="upload-bar" role="progressbar" aria-label={`Uploading ${u.name}`} aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(u.p * 100)}><span style={{ transform: `scaleX(${Math.max(0.04, u.p)})` }} /></span><span class="quiet upload-pct">{u.p >= 1 ? 'Saving' : Math.round(u.p * 100) + '%'}</span></>}
+            </li>))}</ul>}
+          {photos.length > 0 && <ul class="shots" aria-label={plural(photos.length, 'photo')}>{photos.map((f, i) => <Thumb key={f.id} d={d} f={f} cls={cls(f)} onOpen={() => { setDir(0); setOpen(i); }} />)}</ul>}
+          {others.length > 0 && <ul class="files" aria-label={plural(others.length, 'file')}>{others.map((f) => <FileRow key={f.id} d={d} f={f} cls={cls(f)} />)}</ul>}
+        </>
+      )}
       {open >= 0 && photos[open] && <Viewer d={d} photos={photos} at={open} dir={dir} onClose={() => setOpen(-1)} onMove={move} onInsert={onInsert} />}
     </section>
   );

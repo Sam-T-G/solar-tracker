@@ -1,73 +1,88 @@
 /* ---------- Team page
-   Wide (1280 and up): header across the top (glyph, name, what the team owns, member faces, Join), then
-   the tabs and their panel on the left and the status as plain text in a 260 column on the right. With
-   the Channel tab open the page is exactly the window's height, so only the messages scroll and the
-   message box sits at the bottom. Narrower: the status stacks above the tabs, and with the Channel tab
-   open the page is the window's height (less the phone bars), so the list fills what is left and the box
-   sits under the newest message. */
-.team-head { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 8px 16px; align-items: center; margin-bottom: 20px; }
-.team-title h1 { font-size: 32px; line-height: 40px; letter-spacing: -0.025em; }
-.team-owns { margin: 0; font-size: 15px; line-height: 22px; color: var(--muted); }
-.team-join { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; }
+   Wide (1280+): header across the top, tabs and panel on the left, structured status card + repo link
+   in a 280px column on the right. Narrower: status card stacks cleanly above tabs without 1-line clipping. */
+.team-head { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; margin-bottom: 18px; }
+.team-title h1 { font-size: 28px; line-height: 36px; letter-spacing: -0.02em; }
+.team-owns { margin: 2px 0 0; font-size: 14px; line-height: 20px; color: var(--muted); }
+.team-join { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 10px; }
 .team-body { display: grid; gap: 16px; }
 .team-main { min-width: 0; }
 
-/* Status: plain text, no card. Labels are small and muted, the words are ink. */
+/* Status: calm bench card with LED indicator and highlighted fault callout for Blocked on */
+.team-side-card { display: grid; gap: 12px; padding: 16px 18px; border-radius: 12px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
+.team-compact { display: none; }
+.team-full { display: grid; gap: 12px; }
 .team-status { position: relative; border-radius: 8px; transition: background-color var(--fx-3) var(--ease); }
 .team-status dl { display: grid; gap: 12px; margin: 0; }
-.team-status dt { font-size: 14px; line-height: 20px; font-weight: 500; color: var(--muted); }
-.team-status dd { margin: 2px 0 0; font-size: 16px; line-height: 24px; color: var(--ink); overflow-wrap: anywhere; }
-.team-status dd .lockup { display: inline-flex; gap: 8px; align-items: flex-start; }
-.team-status dd .lockup svg { margin-top: 3px; flex: none; }
+.team-status dt { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--muted); }
+.team-status dd { margin: 3px 0 0; font-size: 15px; line-height: 22px; color: var(--ink); overflow-wrap: break-word; word-break: normal; }
+.team-status .blocked { padding: 8px 10px; border-radius: 8px; background: var(--bad-soft); }
+.team-status .blocked dt { color: var(--bad); }
+.team-status dd .lockup { display: inline-flex; gap: 6px; align-items: flex-start; }
+.team-status dd .lockup svg { margin-top: 2px; width: 18px; height: 18px; flex: none; }
 .team-status.arrived { background-color: color-mix(in srgb, var(--pc, var(--line-strong)) 12%, transparent); }
 .team-status > .editing-note { margin-bottom: 8px; }
-.team-status.editing { display: grid; gap: 16px; }
+.team-status.editing { display: grid; gap: 14px; }
 .team-status.editing > .editing-note { margin-bottom: 0; }
 .team-status.editing textarea { resize: none; }
-.status-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 8px 0 0; font-size: 14px; line-height: 20px; color: var(--muted); }
-.status-edit { margin-left: -8px; }
+.status-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 10px 0 0; font-size: 13px; line-height: 19px; color: var(--muted); }
+.status-edit { margin-left: -8px; color: var(--muted); font-weight: 500; }
+@media (hover: hover) {
+  .status-edit:not(.is-empty) { opacity: 0; transition: opacity var(--fx-1) var(--ease), background-color var(--fx-1) var(--ease), color var(--fx-1) var(--ease); }
+  .team-side-card:hover .status-edit, .team-side-card:focus-within .status-edit { opacity: 1; }
+  .status-edit:hover { color: var(--ink); }
+}
 .status-meta > span:first-child:not(:empty) + .status-edit { margin-left: 0; }
-.empty-status p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; font-size: 15px; }
+.empty-status p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; font-size: 14px; }
 
-/* Members: faces in the header; the button opens the names and Leave. */
+/* Members popover */
 .team-members { position: relative; }
-.members-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; font: 500 14px/20px var(--font); color: var(--muted); cursor: pointer; }
+.members-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; font: 500 14px/20px var(--font); color: var(--muted); cursor: pointer;
+  transition: background-color var(--fx-1) var(--ease), color var(--fx-1) var(--ease); }
 @media (hover: hover) { .members-btn:hover { background: var(--hover); color: var(--ink); } }
-.members-btn[aria-expanded=true] { background: var(--sel); }
-.members-btn .faces { gap: 4px; }
+.members-btn[aria-expanded=true] { background: var(--sel); color: var(--ink); }
+.members-btn .faces { gap: 3px; }
 .members-n:empty { display: none; }
-.members-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 220px; max-width: 300px; padding: 8px; border-radius: 12px; background: var(--raised); box-shadow: var(--e2); }
+.members-pop { min-width: 224px; max-width: min(300px, calc(100vw - 20px)); padding: 8px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line); box-shadow: var(--e2); }
 .members-pop ul { list-style: none; margin: 0; padding: 0; display: grid; }
 .members-pop li { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 8px; font-size: 15px; font-weight: 500; color: var(--ink); }
 .members-pop li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .members-pop small { font-weight: 400; color: var(--muted); }
-.members-pop .placeholder { margin: 4px 8px; font-size: 15px; }
-.members-pop .team-leave { margin-top: 4px; width: 100%; justify-content: flex-start; }
+.members-pop .placeholder { margin: 4px 8px; font-size: 14px; }
+.members-pop .team-leave { margin-top: 6px; width: 100%; justify-content: flex-start; border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; padding-top: 6px; }
 
-.team-folder { margin: 16px 0 0; font-size: 14px; line-height: 20px; }
-.team-folder a { color: var(--muted); }
-@media (hover: hover) { .team-folder a:hover { color: var(--ink); } }
+/* Channel switcher popover in team header (shown <= 1023px on Channel tab) */
+.chan-switch { display: none; position: relative; }
+.chan-pop { min-width: 196px; max-width: calc(100vw - 20px); padding: 6px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line); box-shadow: var(--e2); display: grid; gap: 2px; }
+.chan-pop a { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: 8px; color: var(--body); font-size: 15px; font-weight: 500; text-decoration: none; }
+.chan-pop a > span:first-of-type { flex: 1; }
+.chan-pop a.on { background: var(--sel); color: var(--ink); font-weight: 600; }
+@media (hover: hover) { .chan-pop a:hover { background: var(--hover); color: var(--ink); } }
 
-.tabs { display: flex; gap: 4px; margin: 8px 0 16px; box-shadow: inset 0 -1px 0 var(--line); overflow-x: auto; scrollbar-width: none; }
-.tabs a { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; color: var(--muted); font-size: 15px; font-weight: 500; text-decoration: none; white-space: nowrap; border-radius: 8px 8px 0 0; transition: color var(--fx-2) var(--ease); }
-/* The underline fades between tabs (no slide). */
-.tabs a::after { content: ''; position: absolute; left: 14px; right: 14px; bottom: 0; height: 2px; border-radius: 1px; transition: background-color var(--fx-2) var(--ease); }
+.team-folder { margin: 0; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: 13px; line-height: 20px; }
+.team-folder a { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); text-decoration: none; }
+@media (hover: hover) { .team-folder a:hover { color: var(--ink); text-decoration: underline; } }
+
+/* Tabs NEVER grow vertically in flex-column pages like chat-page. */
+.tabs { display: flex; flex: 0 0 auto; min-width: 0; gap: 2px; margin: 4px 0 14px; box-shadow: inset 0 -1px 0 var(--line); overflow-x: auto; scrollbar-width: none; }
+.tabs a { position: relative; display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 0 13px; color: var(--muted); font-size: 15px; font-weight: 500; text-decoration: none; white-space: nowrap; border-radius: 8px 8px 0 0; transition: color var(--fx-2) var(--ease), background-color var(--fx-1) var(--ease); }
+.tabs a::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; border-radius: 1px; transition: background-color var(--fx-2) var(--ease); }
 @media (hover: hover) { .tabs a:hover { color: var(--ink); background: var(--hover); } }
 .tabs a:active { background: var(--press); }
-.tabs a.on { color: var(--ink); }
+.tabs a.on { color: var(--ink); font-weight: 600; }
 .tabs a.on::after { background: var(--ink); }
 .tabs a:focus-visible { outline-offset: -3px; }
 .tab-short { display: none; }
-.tab-n { font-size: 14px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tab-n { font-size: 13px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 @media (min-width: 1280px) {
-  .team-body { grid-template-columns: minmax(0, 1fr) 260px; gap: 40px; align-items: start; }
-  .team-side { grid-column: 2; grid-row: 1; position: sticky; top: 24px; padding-top: 12px; }
+  .team-body { grid-template-columns: minmax(0, 1fr) 280px; gap: 36px; align-items: start; }
+  .team-side { grid-column: 2; grid-row: 1; position: sticky; top: 24px; }
   .team-main { grid-column: 1; grid-row: 1; }
-  .tabs { margin-top: 0; }
+  .tabs, .tabs-bar { margin-top: 0; }
   .team-page.tab-chat { display: flex; flex-direction: column; height: 100vh; height: 100dvh; padding-bottom: 24px; }
   .team-page.tab-chat .team-body { flex: 1; min-height: 0; align-items: stretch; }
-  .team-page.tab-chat .team-side { position: static; min-height: 0; overflow-y: auto; margin: -4px; padding: 4px; }
+  .team-page.tab-chat .team-side { position: static; min-height: 0; overflow-y: auto; }
   .team-page.tab-chat .team-main { display: flex; flex-direction: column; min-height: 0; }
   .team-page.tab-chat .panel-chat:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .team-page.tab-chat .channel { flex: 1; min-height: 0; }
@@ -81,82 +96,74 @@
 .chat-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 4px; }
 .chat-head h1 { font-size: 26px; line-height: 32px; }
 .chan-tabs { margin: 0 0 8px; }
-.chan-tabs a { gap: 6px; }
+.chan-tabs a { gap: 7px; }
 .chan-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
 .channel { position: relative; display: flex; flex-direction: column; }
 .channel-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 0 8px; }
-/* The newest message sits just above the message box, the way chat apps do it, even when there are
-   only a few. */
-.channel-inner { display: flex; flex-direction: column; justify-content: flex-end; min-height: 100%; }
+/* Top padding gives the first visible message room for its floating .msg-tools toolbar without clipping. */
+.channel-inner { display: flex; flex-direction: column; justify-content: flex-end; min-height: 100%; padding-top: 24px; }
 .team-page .channel-scroll { height: max(320px, calc(100dvh - 220px)); flex: none; }
 .channel-scroll:focus-visible { outline-offset: -3px; border-radius: 8px; }
-.channel-foot { position: relative; padding-top: 4px; background: var(--ground); }
+.channel-foot { position: relative; padding-top: 6px; background: var(--ground); }
 .channel-empty { margin: 0; padding: 16px 8px; color: var(--muted); }
-.month-label { margin: 24px 0 8px; text-align: center; font-size: 14px; font-weight: 500; color: var(--muted); }
+.month-label { margin: 24px 0 8px; text-align: center; font-size: 13px; font-weight: 600; color: var(--muted); }
 .load-older { display: flex; margin: 8px auto 16px; }
 
-/* A day break is a small muted label, centered between the last message of one day and the first of
-   the next. It scrolls with the messages (it doesn't stick), so it never sits on top of one. */
-.day { display: flex; justify-content: center; margin: 16px 0 4px; }
-.day span { padding: 0 10px; font-size: 14px; line-height: 22px; font-weight: 500; color: var(--muted); }
-.new-mark { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; font-size: 14px; line-height: 20px; font-weight: 700; color: var(--sun-ink); }
+/* Day breaks: quiet centered date label separated by spacing instead of full-width rules */
+.day { display: flex; align-items: center; justify-content: center; margin: 22px 0 6px; }
+.day span { padding: 2px 10px; border-radius: 999px; background: var(--well); font-size: 12.5px; line-height: 18px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.new-mark { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; font-size: 13px; line-height: 18px; font-weight: 700; color: var(--sun-ink); }
 .new-mark::before { content: ''; flex: 1; height: 2px; border-radius: 1px; background: var(--sun); }
 
-.msg { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 0 12px; margin-top: 8px; padding: 6px 12px 6px 8px; border-radius: 8px; }
+/* 56px left gutter on desktop fits hover timestamps cleanly without colliding with message text. */
+.msg { position: relative; display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 0 10px; margin-top: 10px; padding: 6px 12px 6px 6px; border-radius: 8px; }
 .msg.grouped { margin-top: 0; padding-top: 2px; padding-bottom: 2px; }
 .day + .msg, .new-mark + .msg { margin-top: 4px; }
 .msg.tapped { background: var(--hover); }
 @media (hover: hover) { .msg:hover { background: var(--hover); transition-duration: var(--fx-1); } }
-.msg-gutter { display: flex; justify-content: center; padding-top: 2px; }
-.msg-time-hover { visibility: hidden; padding-top: 3px; font-size: 14px; line-height: 20px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.msg-gutter { display: flex; justify-content: flex-end; align-items: flex-start; padding-top: 2px; padding-right: 4px; }
+.msg-time-hover { visibility: hidden; padding-top: 4px; font-size: 12px; line-height: 18px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; }
 .msg:focus-within .msg-time-hover, .msg.tapped .msg-time-hover { visibility: visible; }
 @media (hover: hover) { .msg:hover .msg-time-hover { visibility: visible; } }
 .msg-head { display: flex; gap: 8px; align-items: baseline; line-height: 22px; }
-.msg-head time { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.msg-text { color: var(--body); overflow-wrap: anywhere; font-size: 16px; line-height: 24px; }
+.msg-head time { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.msg-text { color: var(--body); overflow-wrap: anywhere; font-size: 15px; line-height: 23px; }
 .msg-text p { margin: 0 0 6px; }
 .msg-text p:last-child { margin-bottom: 0; }
 .msg-text code { padding: 1px 5px; border-radius: 4px; background: var(--well); }
 .msg.focus, .msg.flash { animation: flash var(--hl) var(--ease); }
 @keyframes flash { 0%, 50% { background: var(--sun-soft); } }
-.mention { padding: 0 3px; border-radius: 4px; font-weight: 500; color: var(--ink); background: var(--sel); }
-.mention.is-me { background: color-mix(in oklab, var(--sun) 38%, transparent); }
+.mention { padding: 0 4px; border-radius: 4px; font-weight: 500; color: var(--ink); background: var(--sel); }
+.mention.is-me { background: var(--sun-soft); color: var(--sun-ink); box-shadow: inset 0 0 0 1px var(--sun-line); font-weight: 600; }
 .deleted { font-style: italic; color: var(--muted); }
-.edited { margin-left: 6px; font-size: 14px; color: var(--muted); }
-.quote { display: flex; gap: 6px; align-items: center; max-width: 100%; margin: 2px 0 4px; padding: 2px 8px 2px 10px; border-radius: 0 4px 4px 0; box-shadow: inset 2px 0 0 var(--line-strong); font-size: 14px; line-height: 20px; color: var(--muted); text-decoration: none; white-space: nowrap; overflow: hidden; }
-@media (hover: hover) { .quote:hover { background: var(--hover); } }
+.msg-photos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.msg-photo { display: block; width: min(320px, 100%); max-height: 320px; aspect-ratio: 4 / 3; border-radius: 8px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.msg-photo img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.edited { margin-left: 6px; font-size: 13px; color: var(--muted); }
+.quote { display: flex; gap: 6px; align-items: center; max-width: 100%; margin: 2px 0 4px; padding: 3px 8px 3px 10px; border-radius: 0 6px 6px 0; background: var(--hover); box-shadow: inset 2px 0 0 var(--line-strong); font-size: 13px; line-height: 19px; color: var(--muted); text-decoration: none; white-space: nowrap; overflow: hidden; }
+@media (hover: hover) { .quote:hover { background: var(--sel); } }
 .quote span { overflow: hidden; text-overflow: ellipsis; }
-.quote b { color: var(--ink); font-weight: 500; }
-.quote svg { flex: none; width: 16px; height: 16px; }
+.quote b { color: var(--ink); font-weight: 600; }
+.quote svg { flex: none; width: 15px; height: 15px; }
 
-/* Actions float over the message's top right corner on hover, focus, or a tap. All four reactions are
-   right there, so reacting is one click. */
-/* Hidden with opacity rather than display, so Tab can still reach a message's toolbar (it shows as
-   soon as focus lands in it). */
-.msg-tools { position: absolute; top: -20px; right: 8px; z-index: 3; display: flex; align-items: center; gap: 2px; padding: 2px; background: var(--raised); border-radius: 12px; box-shadow: var(--e2); opacity: 0; pointer-events: none;
+.msg-tools { position: absolute; top: -18px; right: 8px; z-index: 3; display: flex; align-items: center; gap: 2px; padding: 2px; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--e2); opacity: 0; pointer-events: none;
   transition: opacity var(--fx-1) var(--ease); }
-/* A mouse passing down the list waits a beat before a toolbar shows, so they don't flash one after
-   another. Focus and a tap show it at once. */
 .msg:focus-within .msg-tools, .msg.tapped .msg-tools { opacity: 1; pointer-events: auto; }
 @media (hover: hover) { .msg:hover .msg-tools { opacity: 1; pointer-events: auto; transition-delay: var(--fx-1); } }
 .msg:focus-within .msg-tools { transition-delay: initial; }
-.msg-tools .icon-btn { width: 32px; height: 32px; border-radius: 8px; }
-.react-quick { font-size: 18px; line-height: 1; }
+.msg-tools .icon-btn { width: 32px; height: 32px; border-radius: 6px; }
+.react-quick { font-size: 17px; line-height: 1; }
 .react-quick[aria-pressed=true] { background: var(--sel); }
-.tools-gap { width: 1px; height: 20px; margin: 0 4px; background: var(--line); }
+.tools-gap { width: 1px; height: 20px; margin: 0 3px; background: var(--line); }
 .reactions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.reaction { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: 999px; background: var(--well); box-shadow: none; font: 500 14px/1 var(--font); color: var(--body); cursor: pointer; transition: background-color var(--fx-1) var(--ease); }
+.reaction { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border: 0; border-radius: 999px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); font: 500 13px/1 var(--font); color: var(--body); cursor: pointer; transition: background-color var(--fx-1) var(--ease), box-shadow var(--fx-1) var(--ease); }
 .reaction span { font-variant-numeric: tabular-nums; }
 .reaction .rx-e { display: inline-block; }
 @media (hover: hover) { .reaction:hover { background: var(--raised-2); box-shadow: inset 0 0 0 1px var(--line-strong); } }
-/* On is the ring and fill; the weight stays 500 so the row doesn't shift when you react. */
-.reaction.on { background: var(--sel); box-shadow: inset 0 0 0 2px var(--ink); color: var(--ink); }
-.confirm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; font-size: 15px; color: var(--ink); }
+.reaction.on { background: var(--sel); box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--ink); }
+.confirm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; font-size: 14px; color: var(--ink); }
 
-/* Under the messages: the way back down, who is typing, what you're replying to, and the box. */
-/* Centered with translate, so the rise in (.entered, a transform) doesn't undo the centering. It turns
-   amber with a color fade when messages come in below. */
-.jump { position: absolute; left: 50%; bottom: calc(100% + 8px); z-index: 5; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px 0 12px; border: 0; border-radius: 999px; translate: -50% 0;
+.jump { position: absolute; left: 50%; bottom: calc(100% + 10px); z-index: 5; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px 0 12px; border: 0; border-radius: 999px; translate: -50% 0;
   background: var(--ink); color: var(--ground); box-shadow: var(--e2); font: 500 14px/1 var(--font); cursor: pointer; white-space: nowrap;
   transition: background-color var(--fx-2) var(--ease), color var(--fx-2) var(--ease); }
 @media (hover: hover) { .jump:hover { background: color-mix(in oklab, var(--ink), var(--ground) 14%); transition-duration: var(--fx-1); } }
@@ -164,83 +171,95 @@
 .jump.has-new { background: var(--sun); color: var(--on-sun); font-weight: 700; }
 @media (hover: hover) { .jump.has-new:hover { background: color-mix(in oklab, var(--sun), black 8%); } }
 .channel-foot .jump.has-new:active { background: color-mix(in oklab, var(--sun), black 16%); }
-.typing { display: flex; align-items: center; gap: 8px; min-height: 24px; margin-bottom: 4px; font-size: 14px; line-height: 20px; color: var(--muted); }
+.typing { display: flex; align-items: center; gap: 8px; min-height: 22px; margin-bottom: 4px; font-size: 13px; line-height: 19px; color: var(--muted); }
 .typers { display: inline-flex; align-items: center; gap: 8px; }
-.typers .avatar { animation: none; }   /* the faces ride the line's fade; no pop each time someone types */
-.replying { display: flex; gap: 8px; align-items: center; padding: 4px 4px 4px 12px; border-radius: 12px 12px 0 0; background: var(--well); font-size: 14px; color: var(--muted); }
+.typers .avatar { animation: none; }
+.replying { display: flex; gap: 8px; align-items: center; padding: 6px 6px 6px 12px; border-radius: 10px 10px 0 0; background: var(--well); box-shadow: inset 3px 0 0 var(--sun), inset 0 0 0 1px var(--line); font-size: 13px; color: var(--muted); }
 .replying + .composer .composer-box { border-top-left-radius: 0; border-top-right-radius: 0; }
-.replying > svg { flex: none; }
+.replying > svg { flex: none; width: 16px; height: 16px; }
 .replying span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.replying b { color: var(--ink); font-weight: 500; }
+.replying b { color: var(--ink); font-weight: 600; }
 
-/* ---------- Requests: who asked whom, who has it, and by when, on every row */
+/* ---------- Requests: clear work-order ledger and highlighted resolved answer */
 .req-filters .options { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .req-filters .options label { white-space: nowrap; gap: 6px; }
-.opt-n { font-size: 14px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
-.req-group + .req-group { margin-top: 32px; }
-.req-group h2 { display: flex; align-items: baseline; gap: 8px; margin: 8px 0 8px 8px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.opt-n { font-size: 13px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.req-group + .req-group { margin-top: 28px; }
+.req-group h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px 2px; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
 .req-list-head { align-items: center; }
 .req-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-radius: 0; transition: background-color var(--fx-3) var(--ease); }
-@media (hover: hover) { .req-item:hover { background: var(--hover); transition-duration: var(--fx-1); } }
+@media (hover: hover) { .req-item:hover { background: var(--raised-2); transition-duration: var(--fx-1); } }
 .req-item a.row:hover { background: transparent; }
 .req-item.arrived { background-color: color-mix(in srgb, var(--pc, var(--line-strong)) 12%, transparent); }
 .req-row { padding-top: 14px; padding-bottom: 14px; }
 .req-row .row-main { gap: 4px; }
 .req-item.st-resolved .row-main b { color: var(--muted); }
-.req-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; }
+.req-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
 .req-line .holder { font-weight: 400; color: var(--body); }
+.req-meta-dim { color: var(--muted); }
 .route { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 14px; }
 .route .tag { gap: 4px; }
 .route-verb { color: var(--muted); }
-.route.big { gap: 8px 10px; font-size: 16px; }
-.route.big .tag { gap: 6px; font-size: 16px; }
-.req-row .row-side { gap: 4px; }
-.due { color: var(--body); }
-.due.soon { color: var(--ink); font-weight: 700; }
+.route.big { gap: 6px 8px; font-size: 15px; }
+.route.big .tag { gap: 6px; font-size: 15px; }
+.req-row .row-side { gap: 4px; padding-left: 8px; }
+.due { color: var(--body); font-size: 13px; }
+.due.soon { color: var(--sun-ink); font-weight: 600; }
 .due .lockup, .req-facts .lockup { display: inline-flex; gap: 6px; align-items: center; }
 .due .lockup svg { width: 16px; height: 16px; }
 .holder { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 500; }
 .holder.none { color: var(--muted); font-weight: 400; }
-.req-act { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 4px; }
+.req-act { display: flex; align-items: center; gap: 8px; padding: 0 14px 0 4px; }
 
-.req-head h1 { margin: 12px 0 16px; }
-/* The facts are one line of short phrases with no card or labels around them (the labels are read out). */
-.req-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; margin: 0; font-size: 15px; line-height: 24px; color: var(--body); }
+/* Request detail page: calm work-order sheet with lifecycle stepper and quiet facts */
+.req-card { padding: 24px 28px 28px; border-radius: 14px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
+.req-head h1 { margin: 10px 0 16px; font-size: 28px; line-height: 36px; }
+.req-stepper { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); list-style: none; margin: 0 0 18px; padding: 0; }
+.req-step-track { position: absolute; left: calc(100% / 6); right: calc(100% / 6); top: 10px; height: 2px; background: var(--track); border-radius: 1px; overflow: hidden; }
+.req-step-fill { display: block; width: 100%; height: 100%; background: var(--ok); transform-origin: left; transition: transform var(--sp-2) var(--ease); }
+.req-stepper.st-claimed .req-step-fill { background: var(--ink); }
+.req-step { position: relative; z-index: 1; display: grid; justify-items: center; gap: 6px; text-align: center; }
+.req-step-dot { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--raised); box-shadow: inset 0 0 0 2px var(--line-strong); color: var(--on-state); transition: background-color var(--fx-2) var(--ease), box-shadow var(--fx-2) var(--ease); }
+.req-step-dot svg { width: 13px; height: 13px; stroke-width: 2.5; }
+.req-step.now .req-step-dot { background: var(--sun); box-shadow: 0 0 0 3px var(--sun-soft); }
+.req-step.done .req-step-dot { background: var(--ok); box-shadow: none; }
+.req-step-lbl { font-size: 13px; line-height: 18px; font-weight: 500; color: var(--muted); }
+.req-step.now .req-step-lbl, .req-step.done .req-step-lbl { color: var(--ink); font-weight: 600; }
+/* Plain metadata strip above actions (never styled like a text field). */
+.req-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; margin: 0; padding: 12px 0 0; border-top: 1px solid var(--line-soft); font-size: 14px; line-height: 22px; color: var(--body); }
 .req-facts dd { margin: 0; }
-.req-facts dd .late { color: var(--bad); }
+.req-facts dd .late { color: var(--bad); font-weight: 600; }
 .req-facts .asked { color: var(--muted); }
 .req-facts .holder { font-weight: 500; }
-/* A glyph or face first would put its bottom edge on the text baseline and lift the words; sit them
-   in the 24px line instead, level with "Asked by". */
 .req-facts .lockup, .req-facts .holder { vertical-align: top; }
-.req-answer { display: grid; gap: 8px; margin-top: 20px; padding: 12px 16px; border-radius: 8px; background: var(--well); }
-.req-actions { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 20px; }
+.req-answer { display: grid; gap: 8px; margin-top: 18px; padding: 14px 18px; border-radius: 10px; background: var(--ok-soft); box-shadow: inset 3px 0 0 var(--ok), inset 0 0 0 1px color-mix(in srgb, var(--ok) 25%, transparent); }
+.req-answer-label { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--ok); }
+.req-answer-label .lockup svg { width: 16px; height: 16px; }
+.req-answer-link a { word-break: break-all; font-size: 14px; font-weight: 500; }
+.req-actions { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-top: 18px; }
 .req-actions:not(:has(> :not(.act-note:empty))) { display: none; }
-.req-text { margin: -4px 0 20px; }
-.req-replies { margin-top: 32px; padding-top: 16px; box-shadow: inset 0 1px 0 var(--line); }
-.req-replies > h2 { margin-bottom: 8px; font-size: 16px; line-height: 24px; }
-.req-thread { list-style: none; margin: 0 0 8px; padding: 0; }
+.req-text { margin: 0 0 18px; }
+.req-replies { margin-top: 28px; }
+.req-replies > h2 { margin-bottom: 10px; font-size: 16px; line-height: 24px; }
+.req-thread { list-style: none; margin: 0 0 12px; padding: 0; }
 .reply { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; padding: 14px 8px; border-radius: 8px; box-shadow: inset 0 -1px 0 var(--line); transition: background-color var(--fx-3) var(--ease); }
 .reply.arrived { background-color: color-mix(in srgb, var(--pc, var(--line-strong)) 12%, transparent); }
 .reply-head { display: flex; gap: 10px; align-items: baseline; margin-bottom: 2px; }
-.reply-head time { font-size: 14px; color: var(--muted); }
-.resolve-what { display: grid; gap: 4px; padding: 12px 16px; border-radius: 8px; background: var(--well); }
-.resolve-what b { color: var(--ink); font-weight: 500; }
+.reply-head time { font-size: 13px; color: var(--muted); }
+.resolve-what { display: grid; gap: 4px; padding: 12px 16px; border-radius: 10px; background: var(--raised-2); box-shadow: inset 0 0 0 1px var(--line); }
+.resolve-what b { color: var(--ink); font-weight: 600; }
 
-/* New request: the team you're asking is the first thing you pick, and a date is one tap. */
+/* New request */
 .req-form legend { margin-bottom: 8px; }
 .req-form .field-row { align-items: start; }
 .field-label { font-size: 14px; line-height: 20px; font-weight: 500; color: var(--ink); }
-.due-quick { display: flex; flex-wrap: wrap; gap: 6px; }
-.due-chip { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); font: 500 14px/1 var(--font); color: var(--ink); cursor: pointer; transition: background-color var(--fx-1) var(--ease); }
-@media (hover: hover) { .due-chip:hover { background: var(--hover); } }
+.due-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.due-chip { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-strong); font: 500 13px/1 var(--font); color: var(--ink); cursor: pointer; transition: background-color var(--fx-1) var(--ease), box-shadow var(--fx-1) var(--ease); }
+@media (hover: hover) { .due-chip:hover { background: var(--raised-2); box-shadow: inset 0 0 0 1px var(--ink); } }
 .due-chip.on { background: var(--sel); box-shadow: inset 0 0 0 2px var(--ink); }
 
 /* ---------- Narrower screens, touch, reduced motion */
 @media (max-width: 1279px) {
-  /* Stacked: the Channel tab is exactly the window's height, so the list takes what is left under the
-     status and the tabs, only the messages scroll, and the box sits under the newest message instead
-     of on top of it. */
   .team-page.tab-chat { display: flex; flex-direction: column; height: 100vh; height: 100dvh; padding-bottom: 16px; }
   .team-page.tab-chat .team-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .team-page.tab-chat .team-side { flex: none; }
@@ -249,82 +268,101 @@
   .team-page.tab-chat .channel { flex: 1; min-height: 0; }
   .team-page .channel-scroll { flex: 1 1 0; height: auto; min-height: 0; }
   .team-page .channel-foot { position: relative; bottom: auto; padding-bottom: 0; }
-  /* Stacked, the status is label-beside-words lines, so it stays short above the tabs. */
-  .team-status dl { gap: 4px; }
-  .team-status dl > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: start; }
+  .team-side-card { padding: 12px 16px; gap: 8px; }
+  .team-status dl { gap: 6px; }
+  .team-status dl > div:not(.blocked) { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 10px; align-items: baseline; }
   .team-status dd { margin: 0; }
-  .team-status:not(.editing) { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 16px; }
-  .team-status:not(.editing) dl { flex: 1 1 360px; min-width: 0; }
+  .team-status:not(.editing) { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 16px; }
+  .team-status:not(.editing) dl { flex: 1 1 320px; min-width: 0; }
   .team-status .status-meta { margin: 0; }
-  .team-status .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .team-page.tab-chat .team-status .clamp { -webkit-line-clamp: 1; }
+  .team-status .clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  /* Never truncate Blocked on text. */
+  .team-status .blocked .clamp { display: inline; -webkit-line-clamp: unset; overflow: visible; }
+  .team-folder { padding-top: 8px; }
 }
 @media (max-width: 1023px) {
-  /* The top bar shows who is here, so the Chat header has nothing left to show and the tabs come first. */
   .chat-page .page-here { display: none; }
   .chat-page { height: calc(100dvh - 56px - 64px - env(safe-area-inset-bottom)); padding-top: 8px; padding-bottom: 12px; }
   .team-page.tab-chat { height: calc(100dvh - 56px - 64px - env(safe-area-inset-bottom)); padding-bottom: 8px; }
+  .chan-switch { display: block; }
 }
-/* A short window (a phone on its side) has no room for a fixed-height channel: the page scrolls and
-   the list gets a height of its own. */
 @media (max-width: 1279px) and (max-height: 560px) {
   .team-page.tab-chat { height: auto; }
   .team-page.tab-chat .team-body, .team-page.tab-chat .team-main, .team-page.tab-chat .panel-chat:not([hidden]), .team-page.tab-chat .channel { flex: none; }
   .team-page .channel-scroll { flex: none; height: max(240px, 60vh); }
 }
 @media (max-width: 760px) {
-  .team-head { grid-template-columns: 32px minmax(0, 1fr) auto; gap: 0 12px; margin-bottom: 12px; }
+  .team-head { grid-template-columns: 32px minmax(0, 1fr) auto; gap: 2px 10px; margin-bottom: 12px; }
   .team-head .glyph { width: 32px; height: 32px; }
   .team-join { gap: 4px; }
   .team-join .page-here { display: none; }
   .team-join .btn { height: 44px; padding: 0 14px; }
-  .team-title h1 { font-size: 26px; line-height: 32px; }
-  .team-owns { display: none; }
+  .team-title h1 { font-size: 24px; line-height: 30px; }
+  .team-owns { font-size: 13px; line-height: 18px; }
   .members-btn { min-height: 44px; padding: 0 4px; }
-  .members-btn .faces .avatar:nth-child(n+4) { display: none; }
+  .members-btn .faces .avatar:nth-child(n+3) { display: none; }
   .team-body { gap: 8px; }
-  .team-status dl > div { grid-template-columns: 84px minmax(0, 1fr); gap: 8px; }
-  .team-status dt, .team-status dd { font-size: 15px; line-height: 22px; }
-  .team-status:not(.editing) { flex-wrap: nowrap; align-items: flex-start; gap: 0 4px; }
-  .team-status:not(.editing) dl { flex: 1 1 0; }
-  .team-status .status-meta { margin-top: -10px; }
+  /* Phones: collapse status to one compact bench strip so tabs and chat start above the fold. */
+  .team-side-card { padding: 0; gap: 0; overflow: hidden; }
+  .team-compact { display: grid; }
+  .team-compact-btn { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; background: transparent; font: 500 14px/20px var(--font); color: var(--ink); text-align: left; cursor: pointer; }
+  .team-compact-btn:active { background: var(--press); }
+  .team-compact-now { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .team-compact-chev { flex: none; display: inline-grid; place-items: center; color: var(--muted); transition: transform var(--sp-1) var(--ease); }
+  .team-side-card.is-open .team-compact-chev { transform: rotate(180deg); }
+  /* Blocked line wraps cleanly at word boundaries on phones and never cuts off mid-word. */
+  .team-compact-block { display: flex; align-items: flex-start; width: 100%; min-height: 36px; padding: 6px 12px 7px; border: 0; border-top: 1px solid color-mix(in srgb, var(--bad) 22%, transparent); background: var(--bad-soft); color: var(--ink); font: 500 13.5px/19px var(--font); text-align: left; cursor: pointer; }
+  .team-compact-block .lockup { min-width: 0; width: 100%; align-items: flex-start; }
+  .team-compact-block .lockup > span { min-width: 0; flex: 1; white-space: normal; overflow-wrap: break-word; word-break: normal; }
+  .team-compact-block .lockup svg { width: 16px; height: 16px; margin-top: 1px; flex: none; }
+  .team-full { display: none; padding: 10px 14px 12px; border-top: 1px solid var(--line); }
+  .team-side-card.is-open .team-full { display: grid; animation: fade var(--fx-2) var(--ease); }
+  .team-side-card.is-open:has(.team-status.editing) .team-compact { display: none; }
+  .team-side-card.is-open:has(.team-status.editing) .team-full { border-top: 0; }
+  .team-status dl > div:not(.blocked) { grid-template-columns: 96px minmax(0, 1fr); gap: 8px; }
+  .team-status dt, .team-status dd { font-size: 14px; line-height: 20px; }
+  .team-status:not(.editing) { flex-direction: column; align-items: stretch; gap: 6px; }
+  .team-status:not(.editing) dl { flex: auto; }
+  .team-status .status-meta { justify-content: space-between; margin-top: 2px; }
   .team-status .status-meta .btn, .team-status .status-edit { min-height: 44px; }
-  /* An issue row keeps its link icon on the title line instead of wrapping it to a line of its own. */
-  .team-panel .rows a.row { grid-template-columns: 28px minmax(0, 1fr) auto; }
-  /* Who set the status is read out but not shown, so the words get the width. */
-  .team-status .status-meta > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .team-panel .rows a.row { grid-template-columns: 26px minmax(0, 1fr) auto; }
   .team-picker { grid-template-columns: minmax(0, 1fr); }
+  .team-picker:has(> :nth-child(3):last-child) > :nth-child(3) { grid-column: auto; }
   .req-form .team-picker { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .req-form .team-picker:has(> :nth-child(3):last-child) > :nth-child(3) { grid-column: 1 / -1; }
   .req-form .team-option { grid-template-columns: 20px minmax(0, 1fr); gap: 10px; padding: 10px 12px; align-items: center; }
   .req-form .team-check { display: none; }
   .req-form .team-option small { display: none; }
-  .tabs { margin: 0 -16px 8px; padding: 0 12px; }
-  .tabs a { padding: 0 10px; }
-  .tabs a::after { left: 10px; right: 10px; }
-  /* The short label shows; the long one stays as the link's name for screen readers. */
+  /* Full 360px width for all 4 tabs: Channel, Notes, Issues, Requests all fit without clipping. */
+  .tabs { margin: 0 -16px 8px; padding: 0 8px; gap: 0; }
+  .tabs a { padding: 0 9px; font-size: 14px; gap: 5px; }
+  .tabs a::after { left: 7px; right: 7px; }
   .tab-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .tab-short { display: inline; }
   .chat-head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .chat-head { display: contents; }
   .msg { grid-template-columns: 36px minmax(0, 1fr); gap: 0 10px; padding-right: 8px; }
+  .msg-gutter { justify-content: center; padding-right: 0; }
   .msg .avatar { --s: 32px !important; }
+  /* On mobile grouped messages, show tapped time cleanly above the text rather than overflowing the 36px gutter. */
+  .msg.grouped .msg-time-hover { display: none; }
+  .msg.grouped.tapped .msg-gutter { display: contents; }
+  .msg.grouped.tapped .msg-time-hover { display: block; visibility: visible; grid-column: 2; grid-row: 1; text-align: left; padding: 0 0 2px; }
+  .msg.grouped.tapped .msg-main { grid-column: 2; grid-row: 2; }
   .msg-tools { top: auto; bottom: calc(100% - 8px); right: 4px; }
   .req-item { grid-template-columns: minmax(0, 1fr); }
-  .req-row .row-side { display: flex; flex-wrap: wrap; gap: 2px 12px; }
-  .req-act { padding: 0 12px 14px 48px; }
-  .req-item:has(.req-act) .req-row { padding-bottom: 8px; }
-  .req-facts { gap: 4px 16px; }
-  .req-head h1 { margin: 8px 0 12px; }
+  .req-row .row-side { display: flex; flex-wrap: wrap; gap: 2px 12px; padding-left: 0; }
+  .req-act { padding: 0 14px 12px 46px; }
+  .req-item:has(.req-act) .req-row { padding-bottom: 6px; }
+  .req-card { padding: 18px 16px 20px; border-radius: 12px; }
+  .req-facts { gap: 6px 14px; padding: 10px 0; }
+  .req-head h1 { margin: 8px 0 12px; font-size: 24px; line-height: 30px; }
   .req-list-head { flex-direction: row; align-items: center; }
 }
-/* Touch: a tapped message opens its actions as a row under its text, where the edge of the list
-   can't cut them off. */
 @media (hover: none) {
   .msg { cursor: pointer; }
-  /* Full width under the message, so seven 44px buttons fit on a phone; a very narrow screen wraps them. */
   .msg.tapped .msg-tools { position: static; grid-column: 1 / -1; justify-self: start; flex-wrap: wrap; max-width: 100%; margin-top: 8px; }
 }
-/* Touch: 44px to press. Pills that should stay small get a bigger invisible hit area instead. */
 @media (pointer: coarse) {
   .msg-tools .icon-btn { width: 44px; height: 44px; }
   .react-quick { font-size: 20px; }
@@ -336,10 +374,9 @@
   .quote { position: relative; overflow: visible; margin: 10px 0; }
   .quote::after { content: ''; position: absolute; inset: -10px 0; }
   .jump { height: 44px; }
-  .members-pop li { min-height: 44px; }
+  .members-pop li, .chan-pop a { min-height: 44px; }
   .team-join .btn, .status-meta .btn, .team-status .status-edit { min-height: 44px; }
 }
-/* Reduced motion: the quoted-message highlight holds and then goes, with no fade. */
 @media (prefers-reduced-motion: reduce) {
   .msg.focus, .msg.flash { animation-timing-function: steps(1, end); }
 }

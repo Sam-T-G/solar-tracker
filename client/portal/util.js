@@ -88,6 +88,7 @@ export function applyTheme(choice = themeChoice()) {
   try { if (choice === 'system') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, choice); } catch { /* private window */ }
   const dark = choice === 'dark' || (choice === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  if (choice !== 'system') delete document.documentElement.dataset.sky;
 }
 
 // Motion. calm is the person's reduced-motion setting; read calm.matches when about to move something,

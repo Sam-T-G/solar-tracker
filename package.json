@@ -8,13 +8,16 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node client/build.mjs && node test.mjs && node test-v2.mjs && node test-portal.mjs && node test-metrics.mjs && node test-editor.mjs",
+    "test": "node client/build.mjs && node test.mjs && node test-v2.mjs && node test-portal.mjs && node test-metrics.mjs && node test-editor.mjs && node test-bridge.mjs && node test-intake.mjs && node test-access.mjs && node listener/test.mjs",
     "build": "node client/build.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.18.0",
+    "@floating-ui/dom": "^1.6.13",
     "@modelcontextprotocol/sdk": "1.31.0",
     "lib0": "0.2.117",
+    "lucide": "^0.511.0",
+    "motion": "^12.0.0",
     "ws": "8.21.3",
     "y-protocols": "1.0.7",
     "yjs": "13.6.32",

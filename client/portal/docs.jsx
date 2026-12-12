@@ -1,21 +1,38 @@
-// Notes and docs: progress notes, meeting notes, docs, decisions, and test records. A doc's body is
-// markdown everyone can type into at once (a live Y.Text); its fields and comments go through the API.
-// Decided decisions and finished test records can be marked ready, then published to the repo.
+// Notes and docs: progress notes, meeting notes, docs, decisions, and test records.
+// Starting a new note opens the Note Canvas immediately (#/new/<kind>) with sensible defaults
+// and inline Kind/Teams/Date/Title controls right on the canvas — zero upfront setup dialog.
+// Every live doc body stays a shared Y.Text markdown room edited concurrently by people and agents.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import * as Y from 'yjs';
 import { useApp, useRoom, useYVersion, usePresence, useTyping, useArrived, useEditingMark, liveWith, setAware, href, go } from './state.jsx';
 import { Avatar, Who, TeamTags, TeamGlyph, Dialog, Empty, Composer, Presence, PageHere, TypingLine, Lockup, Options, SkelRows, Skel, Faces, saying, useAct, ActNote, ICON, team, arrivedClass, BusyLabel } from './ui.jsx';
 import { shareCaret, drawCarets, drawMarks } from './carets.js';
 import { mentionables } from './chat.jsx';
 import { Attachments, useUploads, useDrop, fillImages, isImage } from './files.jsx';
 import { ago, dateLabel, mdBlock, plural, todayIn } from './util.js';
-import { SectionEditor, hasSections, isTemplated, savedMode, saveMode } from './sections.jsx';
+import { goSmooth } from './motion.js';
+import { useFloat } from './float.js';
+import * as S from './sectiondoc.js';
+import { NoteCanvas, hasSections, isTemplated, savedMode, saveMode } from './canvas.jsx';
 
-// ---------- A textarea bound to a shared Y.Text: typing becomes the smallest edit, and others'
-// edits update the box without moving this person's cursor. A doc stops at MAX_CHARS (the relay also
-// refuses anything past its size cap), so a huge paste is turned back here with a message.
+// ---------- Seamless zero-dialog creation seed & draft handoff between #/new and #/doc/<id>/edit
+let pendingSeed = null;
+let draftHandoff = null;
+
+export function startNewDoc({ kind = 'progress', teams, title = '', issue = null } = {}) {
+  pendingSeed = { kind, teams, title, issue };
+  go('new/' + kind);
+}
+
+function consumeSeed(routeKind) {
+  const s = pendingSeed;
+  pendingSeed = null;
+  const kind = KIND_ORDER.includes(routeKind) ? routeKind : (s && KIND_ORDER.includes(s.kind) ? s.kind : 'progress');
+  return { kind, teams: s ? s.teams : undefined, title: (s && s.title) || '', issue: (s && s.issue) || null };
+}
+
+// ---------- Textarea bound to a shared Y.Text (Plain text editor)
 const MAX_CHARS = 150000;
-// Grow the box to its text. Collapsing it to measure would shorten the page and scroll it, so the
-// scroll position is put back; a hidden box (Preview showing on a phone) is left alone.
 export function fitEditor(ta) {
   if (!ta || !ta.offsetParent) return;
   const y = window.scrollY;
@@ -28,8 +45,6 @@ export function bindText(ta, ytext, onLimit) {
   ta.value = ytext.toString();
   const fit = () => fitEditor(ta);
   fit();
-  // Move a position in the old text through other people's edits. A remote insert exactly at the
-  // position moves it only when after is true.
   const shift = (pos, deltas, after) => {
     for (const delta of deltas) {
       let old = 0, p = pos;
@@ -43,7 +58,7 @@ export function bindText(ta, ytext, onLimit) {
     return pos;
   };
   const onInput = () => {
-    if (composing) return;     // a word being composed (phone keyboard, IME) goes in when it is finished
+    if (composing) return;
     const prev = ytext.toString(), next = ta.value;
     if (prev === next) return;
     if (next.length > MAX_CHARS && next.length > prev.length) { const at = ta.selectionStart - (next.length - prev.length); ta.value = prev; ta.setSelectionRange(at, at); onLimit(); return; }
@@ -52,10 +67,8 @@ export function bindText(ta, ytext, onLimit) {
     ytext.doc.transact(() => { if (prev.length - a - b) ytext.delete(a, prev.length - a - b); if (next.length - a - b) ytext.insert(a, next.slice(a, next.length - b)); }, ORIGIN);
     fit();
   };
-  // Someone else's edit: move this person's cursor by what changed before it.
   const observer = (event, tr) => {
     if (tr.origin === ORIGIN) return;
-    // Rewriting the box mid-word breaks a phone keyboard or an IME: hold the edit until the word is done.
     if (composing) { held.push(event.delta.map((op) => ({ ...op }))); return; }
     const s = shift(ta.selectionStart, [event.delta], false), e = shift(ta.selectionEnd, [event.delta], false);
     const focused = document.activeElement === ta;
@@ -66,8 +79,6 @@ export function bindText(ta, ytext, onLimit) {
   const onEnd = () => {
     composing = false;
     if (!held.length) { onInput(); return; }
-    // Others edited while the word was composed: apply this person's change (base -> the box now) at
-    // the place it moved to in the shared text, then show the shared text.
     const next = ta.value;
     let a = 0; while (a < base.length && a < next.length && base[a] === next[a]) a++;
     let b = 0; while (b < base.length - a && b < next.length - a && base[base.length - 1 - b] === next[next.length - 1 - b]) b++;
@@ -84,9 +95,6 @@ export function bindText(ta, ytext, onLimit) {
   return () => { ta.removeEventListener('input', onInput); ta.removeEventListener('compositionstart', onStart); ta.removeEventListener('compositionend', onEnd); ytext.unobserve(observer); };
 }
 
-// ---------- Editing helpers. Every change goes through put(), which types into the box the way a
-// keyboard would (so undo works where the browser allows it) and lets bindText carry it into the
-// shared text.
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
 function put(ta, start, end, text, selStart, selEnd) {
   ta.focus();
@@ -98,9 +106,6 @@ function put(ta, start, end, text, selStart, selEnd) {
   ta.setSelectionRange(a, selEnd === undefined ? a : selEnd);
 }
 
-// Bold, italic, and code wrap the selection (or unwrap it when it is already wrapped). Heading, list,
-// and checklist go on the start of every selected line, replacing a list or heading mark already
-// there; pressing the same one again takes it off.
 const LINE_MARK = /^(#{1,6}\s+|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)/;
 function format(ta, kind) {
   const s = ta.selectionStart, e = ta.selectionEnd, v = ta.value, sel = v.slice(s, e);
@@ -123,8 +128,6 @@ function format(ta, kind) {
 }
 const FORMATS = [['heading', 'Heading'], ['bold', 'Bold', 'B'], ['italic', 'Italic', 'I'], ['list', 'List'], ['checklist', 'Checklist'], ['link', 'Link', 'K'], ['code', 'Code']];
 
-// Keys in the editor: Ctrl or Cmd with B, I, or K formats; Enter in a list starts the next item (the
-// next number, or another empty checkbox), and Enter on an empty item ends the list.
 function onEditorKey(e) {
   const ta = e.currentTarget;
   if (e.isComposing || e.keyCode === 229) return;
@@ -145,8 +148,6 @@ function onEditorKey(e) {
   put(ta, s, s, '\n' + m[1] + (m[3] ? Number(m[3]) + 1 + m[4] : m[2]) + ' ' + (m[5] ? '[ ] ' : ''));
 }
 
-// Where to put the cursor in a doc that was just made from a template: the first empty list item, a
-// bold label with nothing after it ("**Firmware:** "), or the empty line under the first heading.
 function firstBlank(text) {
   const lines = text.split('\n');
   let at = 0;
@@ -159,9 +160,6 @@ function firstBlank(text) {
   return text.length;
 }
 
-// Where each checkbox in the rendered doc is in the markdown: the index of the space or x between
-// its brackets. Lines inside fenced code are skipped, and a box needs text after it, the same rule
-// marked uses, so the nth box on the page is the nth place here.
 function taskSpots(src) {
   const out = []; let fence = null, pos = 0;
   for (const line of src.split('\n')) {
@@ -174,10 +172,6 @@ function taskSpots(src) {
   return out;
 }
 
-// Template parts nobody filled in yet are left out when reading, and their names come back in `empty`
-// so the page can list them on one line: a top-level list item that is only a bold label
-// ("- **Firmware version:**") and a heading with nothing under it. The markdown is left alone. Nothing
-// taken out holds a checkbox, so the boxes on the page still line up with taskSpots.
 function splitEmpty(html) {
   if (!html) return { html, empty: [] };
   const t = document.createElement('template'); t.innerHTML = html;
@@ -188,8 +182,6 @@ function splitEmpty(html) {
       const b = li.children.length === 1 && li.firstElementChild.tagName === 'STRONG' ? li.firstElementChild.textContent.trim() : '';
       if (b.endsWith(':') && li.textContent.trim() === b) { empty.push(b.slice(0, -1)); li.remove(); }
     }
-    // An empty checkbox item ("- [ ] ", left at the end of a section for the next update) comes out of
-    // marked as the bare text "[ ]"; an empty "- " is already hidden by .prose li:empty.
     for (const li of [...list.children]) if (/^\[[ xX]?\]$/.test(li.textContent.trim()) && !li.querySelector('input, img')) li.remove();
     if (!list.children.length) list.remove();
   }
@@ -201,14 +193,13 @@ function splitEmpty(html) {
   return { html: t.innerHTML.trim(), empty };
 }
 
-// ---------- Kinds: an icon each (same construction as ui.jsx ICON), and what each template starts with.
-const I = (d) => <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={d} /></svg>;
+// ---------- Kinds, templates, and suggested titles
 const KIND_ICON = {
-  progress: I('M3.5 15.5l4.25-4.75 3 2.75 5.75-6.75M12.25 6.75h4.25V11'),
+  progress: ICON.progress,
   meeting: ICON.people,
   decision: ICON.decision,
-  test: I('M7.75 3h4.5M8.75 3v4.75L4.4 15.1a1.1 1.1 0 0 0 .95 1.65h9.3a1.1 1.1 0 0 0 .95-1.65l-4.35-7.35V3M6.25 12.25h7.5'),
-  doc: I('M5.5 3h6.25L15 6.25V16.5a.5.5 0 0 1-.5.5h-9a.5.5 0 0 1-.5-.5V3.5a.5.5 0 0 1 .5-.5zM11.5 3v3.5H15'),
+  test: ICON.test,
+  doc: ICON.notes,
 };
 const KIND_ORDER = ['progress', 'meeting', 'decision', 'test', 'doc'];
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -218,6 +209,14 @@ const STATUS = {
 };
 const statusOf = (d) => (STATUS[d.kind] || []).find(([k]) => k === d.status);
 const PLURAL = { progress: 'Progress notes', meeting: 'Meeting notes', decision: 'Decisions', test: 'Test records', doc: 'Docs' };
+const TAB_LABEL = { progress: 'Progress', meeting: 'Meetings', decision: 'Decisions', test: 'Tests', doc: 'Docs' };
+const START_SHORT = {
+  progress: 'What you did, readings, problems, and next steps',
+  meeting: 'Team updates, blockers, decisions, and action items',
+  decision: 'Options and what the club picked (publishable to repo)',
+  test: 'Setup, steps, pass check, and result (publishable to repo)',
+  doc: 'Blank markdown page for pin maps or parts lists',
+};
 const START = {
   progress: 'Starts with What we did, Results (readings, measurements, links to logged data), Problems and blockers, and Next. Write one after each work session.',
   meeting: "Starts with each team's update, then Blocked, Decisions, and Action items.",
@@ -225,16 +224,33 @@ const START = {
   test: "Starts with the requirement it checks (like R-3), the firmware commit (git log -1 --format=%h prints it), and the part revisions (like M-001 revB), then the setup, steps, what counts as a pass, and the result. Once it has a result, it can go into the repo's docs/testing.",
   doc: 'Starts empty. Use it for things like a pin map or a parts list.',
 };
-// Bodies the portal sends with doc_create. The progress note and the test record differ from the
-// relay's TEMPLATES (lib/portaldoc.mjs): they start with empty items instead of lines of advice that
-// people had to delete (the advice is in the dialog's hint, START), so the cursor can go straight to
-// the first blank and nothing reads like a real value. Other kinds use the relay's template.
 const BODY = {
   progress: '## What we did\n\n- \n\n## Results\n\n- \n\n## Problems and blockers\n\n- \n\n## Next\n\n- [ ] \n',
+  decision: '## What we have to decide\n\n## Options\n\n| Option | Pros | Cons | Cost |\n|---|---|---|---|\n| | | | |\n\n## What we picked and why\n\n## What has to change\n',
   test: '- **Checks requirement:** \n- **Firmware version:** \n- **Hardware:** \n\n## Setup\n\n## Steps\n\n1. \n\n## Passes if\n\n## Result\n\n## What to change\n',
+  doc: '',
 };
-// List excerpts the relay makes from a template nobody has written in yet (the relay's own templates
-// and BODY above). A row shows "Nothing written yet" for these instead of the template's labels.
+function initialBodyFor(app, kind) {
+  if (kind === 'meeting') {
+    return `## Team updates\n\n${app.project.teams.map((t) => `- **${t.name}:** \n`).join('')}\n## Blocked\n\n## Decisions\n\n## Action items\n\n- [ ] \n`;
+  }
+  return BODY[kind] || '';
+}
+function suggestedTitle(app, kind, teams, date) {
+  const names = teams.map((t) => team(app, t).name).join(' and ');
+  if (kind === 'progress') return `${names || 'Team'} progress, ${dateLabel(date)}`;
+  if (kind === 'meeting') return `Club meeting, ${dateLabel(date)}`;
+  return '';
+}
+function fallbackTitleFromBody(app, kind, bodyText, date) {
+  const firstLine = String(bodyText || '')
+    .split('\n')
+    .map((l) => l.replace(/^\s*(?:#{1,6}\s+|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+|\*\*[^*]+:\*\*\s*)/, '').trim())
+    .find((l) => l && !/^\|/.test(l) && !/^(What we did|Results|Problems and blockers|Next|Team updates|Blocked|Decisions|Action items|What we have to decide|Options|What we picked and why|What has to change|Setup|Steps|Passes if|Result|What to change)$/i.test(l));
+  if (firstLine) return firstLine.slice(0, 72);
+  return `${app.project.kinds[kind]}, ${dateLabel(date)}`;
+}
+
 const UNTOUCHED = new Set([
   'Readings, measurements, print outcomes. Link logged data.',
   'Firmware: Electrical: Mechanical: Systems: Who, what, by when',
@@ -243,7 +259,6 @@ const UNTOUCHED = new Set([
 ]);
 const EXAMPLE = { decision: 'e.g. Servo or stepper motors', test: 'e.g. Light sensor bench test', doc: 'e.g. Pin map' };
 
-// Teams as a row of chips (checkboxes): a note usually belongs to one or two teams.
 function TeamChips({ value, onChange, name }) {
   const app = useApp();
   return (
@@ -262,76 +277,344 @@ function TeamChips({ value, onChange, name }) {
   );
 }
 
-export function NewDocDialog({ open, onClose, kind: kind0 = 'progress', teams: teams0, issue, title: title0 = '' }) {
-  const app = useApp();
-  const startTeams = () => teams0 || app.myTeams.slice(0, 1);
-  const [kind, setKind] = useState(kind0);
-  const [teams, setTeams] = useState(startTeams);
-  const [title, setTitle] = useState(title0 || '');
-  const [date, setDate] = useState(app.project.today);
-  const [run, st] = useAct();
-  const titleRef = useRef(null);
+// ---------- Inline canvas header popovers (Kind, Teams, Date) powered by @floating-ui/dom
+function useDismiss(open, btnRef, popRef, onClose) {
   useEffect(() => {
-    if (!open) return;
-    setKind(kind0); setTeams(startTeams()); setTitle(title0 || ''); setDate(app.project.today);
-    // The kind, teams, and date start filled in, so the title is the one thing to look at; Enter creates.
-    requestAnimationFrame(() => titleRef.current && titleRef.current.focus());
+    if (!open) return undefined;
+    const off = (e) => {
+      if (popRef.current && !popRef.current.contains(e.target) && !(btnRef.current && btnRef.current.contains(e.target))) onClose();
+    };
+    const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); if (btnRef.current) btnRef.current.focus(); } };
+    document.addEventListener('pointerdown', off);
+    document.addEventListener('keydown', esc, true);
+    return () => { document.removeEventListener('pointerdown', off); document.removeEventListener('keydown', esc, true); };
   }, [open]);
-  const names = teams.map((t) => team(app, t).name).join(' and ');
-  const suggested = kind === 'progress' ? `${names || 'Team'} progress, ${dateLabel(date)}` : kind === 'meeting' ? `Club meeting, ${dateLabel(date)}` : '';
-  const create = (e) => {
-    e.preventDefault();
-    if (!title.trim() && !suggested) { titleRef.current && titleRef.current.focus(); return; }
-    run(async () => { const d = await app.api.op({ op: 'doc_create', kind, teams, title: title.trim() || suggested, date, issue: issue || null, ...(BODY[kind] ? { body: BODY[kind] } : {}) }); onClose(); go('doc/' + d.id + '/edit'); });
-  };
+}
+
+function KindPill({ kind, onChange }) {
+  const app = useApp();
+  const [open, setOpen] = useState(false);
+  const btnRef = useRef(null), popRef = useRef(null);
+  useFloat(btnRef, popRef, open, { placement: 'bottom-start', gap: 6, padding: 10 });
+  useDismiss(open, btnRef, popRef, () => setOpen(false));
   return (
-    <Dialog open={open} onClose={onClose} title={'New ' + app.project.kinds[kind].toLowerCase()}>
-      <form onSubmit={create} class="form new-doc">
-        <fieldset class="field"><legend>Kind</legend>
-          <div class="kind-pick">
-            {KIND_ORDER.map((k) => (
-              <label key={k} class={'chip' + (kind === k ? ' on' : '')}>
-                <input type="radio" name="new-kind" checked={kind === k} onChange={() => setKind(k)} />{KIND_ICON[k]}<span>{app.project.kinds[k]}</span>
-              </label>
-            ))}
-          </div>
-          <p class="hint" id="new-kind-hint">{START[kind]}</p>
-        </fieldset>
-        <fieldset class="field"><legend>Teams</legend><TeamChips value={teams} onChange={setTeams} name="new-doc-teams" /></fieldset>
-        <div class="new-doc-row">
-          <label class="field"><span>Title</span>
-            <input ref={titleRef} value={title} placeholder={suggested || EXAMPLE[kind]} onInput={(e) => setTitle(e.currentTarget.value)} maxLength={140} aria-describedby={suggested && !title.trim() ? 'new-title-hint' : undefined} />
-            {suggested && !title.trim() && <small class="hint" id="new-title-hint">If you leave it empty, the title is “{suggested}”.</small>}
-          </label>
-          <label class="field"><span>Date</span><input type="date" value={date} onInput={(e) => setDate(e.currentTarget.value)} required /></label>
+    <span class="meta-pill-wrap">
+      <button ref={btnRef} type="button" class="meta-pill" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)}>
+        <span>{app.project.kinds[kind]}</span>
+        {ICON.down}
+      </button>
+      {open && (
+        <div ref={popRef} class="meta-pop float-pop" role="menu" aria-label="Note kind">
+          {KIND_ORDER.map((k) => (
+            <button key={k} type="button" role="menuitemradio" aria-checked={k === kind}
+              class={'meta-pop-row' + (k === kind ? ' on' : '')}
+              onClick={() => { onChange(k); setOpen(false); }}>
+              {KIND_ICON[k]}
+              <span><b>{app.project.kinds[k]}</b><small>{START_SHORT[k]}</small></span>
+              {k === kind && <span class="meta-pop-chk">{ICON.check}</span>}
+            </button>
+          ))}
         </div>
-        <div class="form-actions"><button type="button" class="btn text" onClick={onClose}>Cancel</button><button type="submit" class="btn primary" disabled={st.s === 'busy' || (!title.trim() && !suggested)}><BusyLabel busy={st.s === 'busy'} idle="Start writing" doing="Creating…" /></button></div>
-        <ActNote st={st} />
-      </form>
-    </Dialog>
+      )}
+    </span>
   );
 }
 
-// A draft the relay wrote from Discord's #updates channel (source.kind 'discord') that no person has
-// marked checked yet. Archived drafts don't count.
+function TeamsPill({ value, onChange, busy }) {
+  const app = useApp();
+  const [open, setOpen] = useState(false);
+  const btnRef = useRef(null), popRef = useRef(null);
+  useFloat(btnRef, popRef, open, { placement: 'bottom-start', gap: 6, padding: 10 });
+  useDismiss(open, btnRef, popRef, () => setOpen(false));
+  const toggle = (id) => {
+    const next = value.includes(id) ? value.filter((x) => x !== id) : [...value, id];
+    onChange(next);
+  };
+  return (
+    <span class="meta-pill-wrap">
+      <button ref={btnRef} type="button" class="meta-pill" aria-expanded={open} aria-haspopup="true" disabled={busy} onClick={() => setOpen(!open)}>
+        {value.length > 0 ? (
+          <span class="meta-pill-teams">
+            {value.map((id) => <span key={id} class="meta-pill-team"><TeamGlyph id={id} size={15} /><span>{team(app, id).name}</span></span>)}
+          </span>
+        ) : <span class="placeholder">Add team</span>}
+        {ICON.down}
+      </button>
+      {open && (
+        <div ref={popRef} class="meta-pop float-pop compact" role="group" aria-label="Teams">
+          {app.project.teams.map((t) => {
+            const on = value.includes(t.id);
+            return (
+              <label key={t.id} class={'meta-pop-check' + (on ? ' on' : '')}>
+                <input type="checkbox" checked={on} onChange={() => toggle(t.id)} />
+                <TeamGlyph id={t.id} size={18} />
+                <span>{t.name}{app.myTeams.includes(t.id) ? <small> (yours)</small> : null}</span>
+                <span class="meta-pop-chk" aria-hidden="true">{on ? ICON.check : null}</span>
+              </label>
+            );
+          })}
+        </div>
+      )}
+    </span>
+  );
+}
+
+function DatePill({ value, onChange, busy }) {
+  const [open, setOpen] = useState(false);
+  const btnRef = useRef(null), popRef = useRef(null), inpRef = useRef(null);
+  useFloat(btnRef, popRef, open, { placement: 'bottom-start', gap: 6, padding: 10 });
+  useDismiss(open, btnRef, popRef, () => setOpen(false));
+  useEffect(() => { if (open && inpRef.current) inpRef.current.focus(); }, [open]);
+  return (
+    <span class="meta-pill-wrap">
+      <button ref={btnRef} type="button" class="meta-pill" aria-expanded={open} disabled={busy} aria-label={`Date: ${dateLabel(value) || 'None'}`} onClick={() => setOpen(!open)}>
+        <span>{dateLabel(value) || 'Set date'}</span>
+        {ICON.down}
+      </button>
+      {open && (
+        <div ref={popRef} class="meta-pop float-pop date-pop" role="dialog" aria-label="Note date">
+          <label class="field">
+            <span>Date</span>
+            <input ref={inpRef} type="date" value={value || ''} onChange={(e) => {
+              if (e.currentTarget.value) { onChange(e.currentTarget.value); setOpen(false); }
+            }} />
+          </label>
+        </div>
+      )}
+    </span>
+  );
+}
+
+// Backwards-compatible dialog export (main flows now jump straight to #/new/<kind>).
+export function NewDocDialog({ open, onClose, kind: kind0 = 'progress', teams: teams0, issue, title: title0 = '' }) {
+  useEffect(() => {
+    if (!open) return;
+    onClose();
+    startNewDoc({ kind: kind0, teams: teams0, issue, title: title0 });
+  }, [open]);
+  return null;
+}
+
+// ---------- Instant zero-dialog new-note canvas (#/new/<kind>)
+export function NewDocPage({ kind: routeKind }) {
+  const app = useApp();
+  const seed = useMemo(() => consumeSeed(routeKind), [routeKind]);
+  const [kind, setKind] = useState(seed.kind);
+  const [teams, setTeams] = useState(() => (seed.teams !== undefined ? seed.teams : app.myTeams.slice(0, 1)));
+  const [title, setTitle] = useState(seed.title || '');
+  const [date, setDate] = useState(app.project.today);
+  const [pane, setPane] = useState('write');
+  const [plainPick, setPlainPick] = useState(null);
+  const [saveErr, setSaveErr] = useState('');
+  const [creating, setCreating] = useState(false);
+
+  // Local Y.Doc holds edits from the very first keystroke with 0 ms latency.
+  const localDoc = useMemo(() => {
+    const yd = new Y.Doc();
+    yd.getText('body').insert(0, initialBodyFor(app, kind));
+    return yd;
+  }, [kind]);
+  useEffect(() => () => localDoc.destroy(), [localDoc]);
+  const body = localDoc.getText('body');
+  const bv = useYVersion(body);
+  const initBody = useMemo(() => initialBodyFor(app, kind), [kind]);
+  const ta = useRef(null), under = useRef(null), preview = useRef(null), newPhotoIn = useRef(null);
+  const place = useRef(true);
+  const promoting = useRef(false);
+  const promoteT = useRef(0);
+  const stateRef = useRef({ kind, teams, title, date, plain: false });
+  useEffect(() => () => clearTimeout(promoteT.current), []);
+
+  const saved = hasSections(kind) ? savedMode(kind) : null;
+  const plain = !hasSections(kind) || (plainPick !== null ? plainPick : saved === 'plain');
+  const pickMode = (p) => { setPlainPick(p); saveMode(kind, p ? 'plain' : 'canvas'); };
+
+  const suggested = suggestedTitle(app, kind, teams, date);
+  const displayTitle = title.trim() || suggested;
+  stateRef.current = { kind, teams, title, date, plain, suggested };
+
+  // Promote local draft to a real live Yjs doc on the relay (zero lost keystrokes).
+  const promote = async ({ goRead = false, pendingFiles = null } = {}) => {
+    if (promoting.current) return;
+    clearTimeout(promoteT.current);
+    promoting.current = true;
+    setCreating(true);
+    setSaveErr('');
+    const cur = stateRef.current;
+    const sentBody = body.toString();
+    const finalTitle = cur.title.trim() || cur.suggested || fallbackTitleFromBody(app, cur.kind, sentBody, cur.date);
+    try {
+      const created = await app.api.op({
+        op: 'doc_create',
+        kind: cur.kind,
+        teams: cur.teams,
+        title: finalTitle,
+        date: cur.date,
+        issue: seed.issue || null,
+        body: sentBody,
+      });
+      const latestBody = body.toString();
+      const writeEl = document.querySelector('.cv-write-input');
+      draftHandoff = {
+        id: created.id,
+        doc: created,
+        extraBody: latestBody !== sentBody ? latestBody : null,
+        writerText: writeEl ? writeEl.value : '',
+        writerSel: writeEl ? [writeEl.selectionStart, writeEl.selectionEnd] : null,
+        plainSel: ta.current && document.activeElement === ta.current ? [ta.current.selectionStart, ta.current.selectionEnd] : null,
+        focusWriter: !goRead && document.activeElement === writeEl,
+        plain: cur.plain,
+        pendingFiles,
+      };
+      location.replace(href(goRead ? 'doc/' + created.id : 'doc/' + created.id + '/edit'));
+    } catch (e) {
+      promoting.current = false;
+      setCreating(false);
+      setSaveErr(e.message || String(e));
+    }
+  };
+
+  // Auto-promote once the user writes into the note: immediately when filing from OpenWriter,
+  // or after a short 450ms pause when typing directly in Plain text / labeled rows.
+  useEffect(() => {
+    const nowText = body.toString();
+    if (nowText === initBody || promoting.current) return undefined;
+    const inInline = document.activeElement && (document.activeElement === ta.current || document.activeElement.classList.contains('cv-input'));
+    clearTimeout(promoteT.current);
+    if (inInline) promoteT.current = setTimeout(() => promote(), 450);
+    else promote();
+    return () => clearTimeout(promoteT.current);
+  }, [bv, initBody]);
+
+  // Plain text binding on #/new
+  useEffect(() => {
+    if (!ta.current || !plain) return undefined;
+    return bindText(ta.current, body, () => setSaveErr(`A doc holds up to ${MAX_CHARS.toLocaleString()} characters.`));
+  }, [body, plain]);
+  useEffect(() => {
+    if (!ta.current || !under.current || !plain) return undefined;
+    const m = drawMarks(ta.current, under.current);
+    const onText = () => queueMicrotask(m.redraw);
+    body.observe(onText);
+    return () => { body.unobserve(onText); m.stop(); };
+  }, [body, plain, pane]);
+  useEffect(() => {
+    if (!plain || !ta.current || !place.current) return;
+    place.current = false;
+    const at = firstBlank(ta.current.value);
+    ta.current.focus({ preventScroll: true });
+    ta.current.setSelectionRange(at, at);
+  }, [plain, kind]);
+
+  const html = useMemo(() => (plain ? mdBlock(body.toString(), mentionables(app), app.myName) : ''), [bv, plain]);
+  const focusBody = () => {
+    if (ta.current) ta.current.focus();
+    else { const el = document.querySelector('.cv-write-input'); if (el) el.focus(); }
+  };
+  const back = kind === 'decision' ? 'decisions' : 'notes';
+  const onDone = () => {
+    const hasContent = body.toString() !== initBody || !!title.trim();
+    if (hasContent) promote({ goRead: true });
+    else go(back);
+  };
+  const keyName = (k) => (MAC ? '⌘' : 'Ctrl+') + k;
+  const fakeDoc = { id: '', kind, title: displayTitle || app.project.kinds[kind], teams, date, attached: { photos: 0, files: 0 } };
+
+  return (
+    <main class="page doc-page editing is-new" id="main" tabindex="-1">
+      <nav class="crumbs stage-1" aria-label="Breadcrumb"><a href={href(back)}>Notes</a> / <span>New {app.project.kinds[kind].toLowerCase()}</span></nav>
+      <article class="sheet stage-2" aria-labelledby="doc-title">
+        <header class="sheet-head">
+          <div class="canvas-meta-ribbon">
+            <KindPill kind={kind} onChange={(k) => { setKind(k); place.current = true; }} />
+            <TeamsPill value={teams} onChange={setTeams} />
+            <DatePill value={date} onChange={setDate} />
+          </div>
+          <div class="title-edit">
+            <h1 id="doc-title">
+              <input class="title-input" value={title} placeholder={suggested || EXAMPLE[kind] || 'Note title'}
+                aria-label="Title" maxLength={140} spellcheck
+                onInput={(e) => setTitle(e.currentTarget.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); focusBody(); } }} />
+            </h1>
+          </div>
+          {seed.issue && <p class="quiet">Linked to GitHub issue #{seed.issue}</p>}
+        </header>
+
+        <div class="doc-toolbar">
+          <div class="doc-toolbar-row">
+            <span class="save-note">
+              <span class={'save-dot' + (creating ? ' busy' : '')} aria-hidden="true" />
+              <span class="save-long">{creating ? 'Creating note…' : 'Starts saving on your first line'}</span>
+              <span class="save-short" aria-hidden="true">{creating ? 'Saving…' : 'Ready'}</span>
+            </span>
+            <span class="spacer" />
+            {hasSections(kind) && (
+              <button type="button" class="btn text sm sx-mode-btn" onClick={() => pickMode(!plain)}>
+                {plain ? 'Canvas' : 'Plain text'}
+              </button>
+            )}
+            <button type="button" class="btn primary doc-done" onClick={onDone} disabled={creating}>Done</button>
+          </div>
+          {plain && (
+            <span class="fmt" role="toolbar" aria-label="Formatting">
+              {FORMATS.map(([k, label, key]) => <button key={k} type="button" class="icon-btn" title={key ? `${label} (${keyName(key)})` : label} aria-label={label} aria-keyshortcuts={key ? (MAC ? 'Meta+' : 'Control+') + key : undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => { if (pane !== 'write') setPane('write'); requestAnimationFrame(() => ta.current && format(ta.current, k)); }}>{ICON[k]}</button>)}
+            </span>
+          )}
+        </div>
+
+        {saveErr && (
+          <div class="doc-refused-bar" role="alert">
+            <p class="act-error">Couldn't save this note yet: {saveErr}</p>
+            <button type="button" class="btn sm" onClick={() => promote()}>Try again</button>
+          </div>
+        )}
+
+        {!plain ? (
+          <div key={'new-cv-' + kind} class="sx-wrap">
+            <NoteCanvas d={fakeDoc} body={body} room={null} here={[]} up={null} photoRef={null} placeRef={place}
+              onRequestPhoto={() => { if (newPhotoIn.current) newPhotoIn.current.click(); }} />
+          </div>
+        ) : (
+          <div key={'new-plain-' + kind} class={'split show-' + pane}>
+            <div class="split-tabs"><Options name="pane" label="Show" value={pane} onChange={setPane} options={[['write', 'Write'], ['preview', 'Preview']]} /></div>
+            <div class="pane-write">
+              <p class="pane-label" aria-hidden="true">Write</p>
+              <div class="editor-wrap">
+                <div class="md-under" ref={under} aria-hidden="true" />
+                <textarea ref={ta} class="editor" onFocus={kbdFocus} onBlur={kbdBlur} spellcheck aria-label="Doc text, in markdown" onKeyDown={onEditorKey} placeholder={'Write in markdown.\n\n## A heading\n- A list item\n- [ ] A checklist item'} />
+              </div>
+            </div>
+            <div class="pane-preview">
+              <p class="pane-label" aria-hidden="true">Preview</p>
+              <div class="prose" ref={preview} aria-label="Preview" dangerouslySetInnerHTML={{ __html: html || '<p class="placeholder">Nothing to preview yet.</p>' }} />
+            </div>
+          </div>
+        )}
+      </article>
+      <input ref={newPhotoIn} type="file" accept="image/*" multiple hidden onChange={(e) => {
+        const list = [...e.currentTarget.files];
+        e.currentTarget.value = '';
+        if (list.length) promote({ pendingFiles: list });
+      }} />
+    </main>
+  );
+}
+
+// ---------- Notes list & Discord draft helpers
 export const unchecked = (d) => !!(d && d.source && d.source.kind === 'discord' && !d.source.checked && !d.archived);
-// The drafts waiting on this person: the ones for their teams, and the ones with no team, which anyone
-// can sort. Oldest first, like the rest of Waiting on you.
 export const draftsToCheck = (app) => Object.values(app.ix.docs)
   .filter((d) => unchecked(d) && (!d.teams.length || d.teams.some((t) => app.myTeams.includes(t))))
   .sort((a, b) => (a.created || '').localeCompare(b.created || ''));
 const TO_CHECK = 'Drafts from Discord to check';
 
 const pubState = (d) => (d.publish && d.publish.state === 'published' ? ['done', 'In the repo'] : d.publish && d.publish.state === 'ready' ? ['claimed', 'Ready to publish'] : null);
-// noStatus: the list is already grouped under Open and Decided, so the row leaves the status out.
-// noCheck: the row sits under "Drafts from Discord to check", which already says it.
 function DocState({ d, noStatus, noCheck }) {
   const s = noStatus ? null : statusOf(d), pub = pubState(d), chk = !noCheck && unchecked(d);
   if (!s && !d.archived && !pub && !chk) return null;
   return <span class="doc-state">{chk && <Lockup state="open">Not checked yet</Lockup>}{s && <Lockup state={s[2]}>{s[1]}</Lockup>}{d.archived && <Lockup state="archived">Archived</Lockup>}{pub && <span class="pub">{pub[1]}</span>}</span>;
 }
 
-// Groups for the docs list, by the day of the last edit in the project's time zone.
 const dayNum = (ymd) => { const [y, m, d] = ymd.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
 function groupOf(app, iso) {
   const t = Date.parse(iso); if (!t) return 'Older';
@@ -339,25 +622,20 @@ function groupOf(app, iso) {
   return diff <= 0 ? 'Today' : diff === 1 ? 'Yesterday' : diff < 7 ? 'Last 7 days' : 'Older';
 }
 
-// Who edited the doc last, said the same way on rows and on the doc page.
-const editedLine = (d) => (d.updatedBy || d.author ? `${(d.updatedBy || d.author).name} edited ${ago(d.updated)}` : `Edited ${ago(d.updated)}`);
+const editedLine = (d) => (d.updatedBy || d.author ? `${(d.updatedBy || d.author).name}, ${ago(d.updated)}` : `Edited ${ago(d.updated)}`);
 
-// A row: the title, one line of text, and one line saying what it is, which teams, and who edited it
-// last. The right side holds the state (Open, Pass, In the repo) and who is editing right now.
-// noKind: the open tab already names the kind, so the meta line shows only the date.
 function DocRow({ d, noKind, noStatus, noCheck }) {
   const app = useApp();
   const editors = liveWith(app, 'editing', 'doc:' + d.id).filter((p) => p.name !== app.myName);
   const blank = !d.excerpt || UNTOUCHED.has(d.excerpt);
   return (
-    <li><a class={'row doc-row' + (d.archived ? ' archived' : '')} href={href('doc/' + d.id)}>
+    <li><a class={'row doc-row' + (d.archived ? ' archived' : '')} href={href('doc/' + d.id)} onClick={(e) => goSmooth(e, 'doc/' + d.id, 'doc-title-' + d.id)}>
       <span class="row-main">
         <b>{d.title}</b>
         {!blank && <span class="excerpt">{d.excerpt}</span>}
-        {blank && (d.kind === 'progress' || d.kind === 'meeting' || d.kind === 'test') && <span class="excerpt placeholder">Nothing written yet</span>}
         <span class="doc-meta">
           {noKind ? (d.date ? <span>{dateLabel(d.date)}</span> : null)
-            : <span class="doc-kind">{KIND_ICON[d.kind] || KIND_ICON.doc}{app.project.kinds[d.kind]}{d.date ? `, ${dateLabel(d.date)}` : ''}</span>}
+            : <span class="doc-kind">{app.project.kinds[d.kind]}{d.date ? `, ${dateLabel(d.date)}` : ''}</span>}
           <TeamTags ids={d.teams} none={d.source ? 'No team yet' : undefined} />
           <span>{editedLine(d)}</span>
           {d.comments ? <span>{plural(d.comments, 'comment')}</span> : null}
@@ -371,10 +649,6 @@ function DocRow({ d, noKind, noStatus, noCheck }) {
   );
 }
 
-// group: true splits the list under Today, Yesterday, Last 7 days, and Older (the list is newest edit
-// first); a function names each doc's group instead, in the order the groups first appear.
-// noKind and noStatus pass to each row (see DocRow and DocState); rows in the group named TO_CHECK
-// leave out their own "Not checked yet".
 export function DocList({ docs, group, noKind = false, noStatus = false }) {
   const app = useApp();
   const name = typeof group === 'function' ? group : (d) => groupOf(app, d.updated);
@@ -384,20 +658,21 @@ export function DocList({ docs, group, noKind = false, noStatus = false }) {
   for (const d of docs) { const g = name(d), at = groups.find((x) => x[0] === g); if (at) at[1].push(d); else groups.push([g, [d]]); }
   return (
     <div class="doc-groups">
-      {groups.map(([g, list], i) => (
-        <section key={g} aria-labelledby={'doc-group-' + i}>
-          <h2 class="doc-group" id={'doc-group-' + i}>{g}</h2>
-          <ul class="rows docs">{list.map(row)}</ul>
-        </section>
-      ))}
+      {groups.map(([g, list], i) => {
+        const isCheck = g === TO_CHECK;
+        return (
+          <section key={g} aria-labelledby={'doc-group-' + i}>
+            <h2 class={'doc-group' + (isCheck ? ' is-check' : '')} id={'doc-group-' + i}>{g}</h2>
+            <ul class={'rows docs' + (isCheck ? ' is-check' : '')}>{list.map(row)}</ul>
+          </section>
+        );
+      })}
     </div>
   );
 }
 
-// What the page's one primary button starts, by the kind tab that is open.
 const START_LABEL = { all: 'Write a progress note', progress: 'Write a progress note', meeting: 'Write meeting notes', decision: 'Start a decision', test: 'Start a test record', doc: 'Start a doc' };
 
-// GitHub issues labeled decision that have no doc here yet, each with a button to start its doc.
 function WaitingIssues({ decisions, onStart }) {
   const app = useApp();
   const linked = new Set(decisions.map((d) => d.issue).filter(Boolean));
@@ -419,26 +694,20 @@ function WaitingIssues({ decisions, onStart }) {
   );
 }
 
-// Notes: every doc kind under one page, a tab per kind. #/decisions opens it on the Decisions tab,
-// where open decisions come first and GitHub issues still waiting for a doc are listed under them.
 export function DocsPage({ kind: kind0 = 'all' }) {
   const app = useApp();
   const [kind, setKind] = useState(kind0);
   const [teamF, setTeamF] = useState('all');
   const [q, setQ] = useState('');
   const [archived, setArchived] = useState(false);
-  const [showF, setShowF] = useState(false);     // the team and Archived filters, folded on a phone
-  const [creating, setCreating] = useState(null);
+  const [showF, setShowF] = useState(false);
   const needle = q.trim().toLowerCase();
   const inTeam = (d) => teamF === 'all' || (teamF === 'mine' ? d.teams.some((t) => app.myTeams.includes(t)) : d.teams.includes(teamF));
   const matches = (d) => !needle || [d.title, d.excerpt, d.author && d.author.name, d.updatedBy && d.updatedBy.name].join(' ').toLowerCase().includes(needle);
   const base = Object.values(app.ix.docs).filter((d) => (archived ? d.archived : !d.archived) && inTeam(d) && matches(d));
-  const count = (k) => base.filter((d) => d.kind === k).length;
   const list = base.filter((d) => kind === 'all' || d.kind === kind).sort((a, b) => b.updated.localeCompare(a.updated));
-  const filtered = teamF !== 'all' || !!needle;     // the kind tab alone is not a filter
+  const filtered = teamF !== 'all' || !!needle;
   const extra = (teamF !== 'all' ? 1 : 0) + (archived ? 1 : 0);
-  const tab = (label, n) => <>{label}{n > 0 && <span class="tab-count">{n}</span>}</>;
-  // Discord drafts waiting on this person go first, under their own group, on the tabs that show them.
   const waitIds = new Set(archived ? [] : draftsToCheck(app).map((d) => d.id));
   const byStatus = kind === 'decision' ? (d) => (d.status === 'decided' ? 'Decided' : 'Open') : (d) => (waitIds.has(d.id) ? TO_CHECK : groupOf(app, d.updated));
   const shown = kind === 'decision' ? [...list.filter((d) => d.status !== 'decided'), ...list.filter((d) => d.status === 'decided')]
@@ -446,15 +715,16 @@ export function DocsPage({ kind: kind0 = 'all' }) {
   const reset = () => { setTeamF('all'); setQ(''); };
   const noneTitle = archived ? (filtered ? 'Nothing archived matches.' : 'Nothing is archived.')
     : filtered ? 'No notes match.' : kind === 'all' ? 'No notes yet.' : `No ${PLURAL[kind].toLowerCase()} yet.`;
-  // Opened on a tab past the phone's width (#/decisions): scroll the tab row so the chosen tab shows.
   const tabs = useRef(null);
   useEffect(() => { const on = tabs.current && tabs.current.querySelector('.options label.on'); if (on) on.parentElement.scrollLeft = Math.max(0, on.offsetLeft - on.parentElement.offsetLeft - 16); }, []);
   return (
     <main class="page docs-page" id="main" tabindex="-1">
-      <header class="page-head"><h1>Notes</h1>
-        <div class="head-side"><PageHere /><button type="button" class="btn primary" onClick={() => setCreating({ kind: kind === 'all' ? 'progress' : kind })}>{ICON.plus}{START_LABEL[kind]}</button></div></header>
-      <div class="docs-filters" ref={tabs}>
-        <Options name="kindf" label="Kind" value={kind} onChange={setKind} options={[['all', tab('All', base.length)], ...KIND_ORDER.map((k) => [k, tab(PLURAL[k], count(k))])]} />
+      <header class="page-head stage-1"><h1>Notes</h1>
+        <div class="head-side"><PageHere /><button type="button" class="btn primary" onClick={() => startNewDoc({ kind: kind === 'all' ? 'progress' : kind })}>{START_LABEL[kind]}</button></div></header>
+      <div class="docs-filters stage-1" ref={tabs}>
+        <div class="docs-tabs">
+          <Options name="kindf" label="Kind" value={kind} onChange={setKind} options={[['all', 'All'], ...KIND_ORDER.map((k) => [k, TAB_LABEL[k]])]} />
+        </div>
         <div class="docs-find">
           <input type="search" placeholder="Search notes" value={q} onInput={(e) => setQ(e.currentTarget.value)} aria-label="Search notes by title, text, or name" />
           <button type="button" class={'btn text filter-btn' + (extra ? ' on' : '')} aria-expanded={showF} aria-controls="docs-more" onClick={() => setShowF(!showF)}>Filter{extra ? <span class="tab-count">{extra}</span> : null}</button>
@@ -464,20 +734,22 @@ export function DocsPage({ kind: kind0 = 'all' }) {
               {app.myTeams.length > 0 && <option value="mine">My teams</option>}
               {app.project.teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
-            <label class="check"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.currentTarget.checked)} />Archived</label>
+            <label class="check docs-arch-check"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.currentTarget.checked)} />Archived</label>
           </div>
+          {archived && <button type="button" class="btn sm docs-arch-pill" onClick={() => setArchived(false)}>Archived {ICON.x}</button>}
         </div>
       </div>
-      {shown.length ? <DocList docs={shown} group={byStatus} noKind={kind !== 'all'} noStatus={kind === 'decision'} />
-        : <Empty title={noneTitle}
-          action={filtered ? <button type="button" class="btn text" onClick={reset}>Show everything</button> : null} />}
-      {kind === 'decision' && !archived && <WaitingIssues decisions={Object.values(app.ix.docs).filter((d) => d.kind === 'decision')} onStart={setCreating} />}
-      <NewDocDialog open={!!creating} onClose={() => setCreating(null)} kind={creating ? creating.kind : 'progress'} title={creating ? creating.title : ''} issue={creating ? creating.issue : null} teams={creating ? creating.teams : undefined} />
+      <div class="stage-2">
+        {shown.length ? <DocList docs={shown} group={byStatus} noKind={kind !== 'all'} noStatus={kind === 'decision'} />
+          : <Empty title={noneTitle}
+            action={filtered ? <button type="button" class="btn text" onClick={reset}>Show everything</button> : null} />}
+        {kind === 'decision' && !archived && <WaitingIssues decisions={Object.values(app.ix.docs).filter((d) => d.kind === 'decision')} onStart={startNewDoc} />}
+        {!archived && <p class="docs-foot"><button type="button" class="btn text sm quiet-link" onClick={() => setArchived(true)}>Show archived</button></p>}
+      </div>
     </main>
   );
 }
 
-// #/decisions: the Notes page on the Decisions tab.
 export function DecisionsPage() { return <DocsPage kind="decision" />; }
 
 function DetailsDialog({ d, open, onClose }) {
@@ -506,8 +778,6 @@ function DetailsDialog({ d, open, onClose }) {
   );
 }
 
-// Publishing a decided decision or a finished test record to the repo: what's left to do, or where
-// it went. Only decisions and test records have it.
 function Publish({ d }) {
   const app = useApp();
   const [run, st] = useAct();
@@ -538,7 +808,6 @@ function Publish({ d }) {
   return <section class="aside-block" aria-labelledby="pub-h"><h3 id="pub-h">Publish to the repo</h3>{body}<ActNote st={st} /></section>;
 }
 
-// Open or Decided, or a test's result, as one row of choices under the title.
 function StatusPick({ d }) {
   const app = useApp();
   const [run, st] = useAct();
@@ -560,9 +829,6 @@ function StatusPick({ d }) {
   );
 }
 
-// A draft from Discord nobody has checked: one line and the button, under the title. Once this person
-// marks it checked, "Checked" shows in its place for a moment and then the line goes; Details keeps who
-// checked it and when. Someone else checking it takes the line away at once.
 function CheckStrip({ d }) {
   const app = useApp();
   const [run, st] = useAct();
@@ -579,7 +845,6 @@ function CheckStrip({ d }) {
   );
 }
 
-// Everything about the doc that isn't its text, folded under the title until Details is pressed.
 function DocDetails({ d, onEdit }) {
   const app = useApp();
   return (
@@ -603,10 +868,6 @@ function DocDetails({ d, onEdit }) {
   );
 }
 
-// The title, editable in place while the doc is open to edit. It saves on Enter or when the box loses
-// focus; Esc puts the saved title back. Enter also moves on to the text.
-// Only a title this person changed is sent: someone who tabs through the box while another person
-// renames the doc gets the new name, instead of sending the old one back.
 function TitleField({ d, onDone }) {
   const app = useApp();
   const [v, setV] = useState(d.title);
@@ -633,8 +894,6 @@ function TitleField({ d, onDone }) {
   );
 }
 
-// The editor's focus ring shows only when Tab brought the cursor in. A textarea counts as focus-visible
-// on any click or tap, and a ring around the text the whole time someone writes is loud.
 let viaTab = false;
 if (typeof document !== 'undefined') {
   document.addEventListener('keydown', (e) => { viaTab = e.key === 'Tab'; }, true);
@@ -645,39 +904,58 @@ const kbdBlur = (e) => { delete e.currentTarget.parentNode.dataset.kbd; };
 
 export function DocPage({ id, mode }) {
   const app = useApp();
-  const d = app.ix.docs[id];
+  // Consume any seamless handoff from #/new/<kind> so zero keystrokes are lost and no "doesn't exist" flashes.
+  const handoff = useRef(null);
+  if (!handoff.current && draftHandoff && draftHandoff.id === id) {
+    handoff.current = draftHandoff;
+    draftHandoff = null;
+  }
+  const d = app.ix.docs[id] || (handoff.current && handoff.current.doc) || null;
   const { room, synced } = useRoom(d ? 'p-doc-' + id : null);
-  const { room: cRoom, synced: cSynced } = useRoom(d ? 'p-cmt-' + id : null);   // comments: written only by the relay
+  const { room: cRoom, synced: cSynced } = useRoom(d ? 'p-cmt-' + id : null);
   const body = room ? room.doc.getText('body') : null, comments = cRoom ? cRoom.doc.getArray('comments') : null;
-  const fileList = cRoom ? cRoom.doc.getArray('files') : null;   // attached photos and files, also written only by the relay
+  const fileList = cRoom ? cRoom.doc.getArray('files') : null;
   const bv = useYVersion(body); useYVersion(comments); useYVersion(fileList);
+
   const [editing, setEditing] = useState(mode === 'edit');
   const [pane, setPane] = useState('write');
-  const [details, setDetails] = useState(false);     // the Edit the details dialog
-  const [more, setMore] = useState(false);           // Details (facts and publishing) unfolded under the title
+  const [details, setDetails] = useState(false);
+  const [more, setMore] = useState(false);
   const [refused, setRefused] = useState('');
-  // Templated notes open in the section editor (sections.jsx); Plain text is the markdown editor, and
-  // the default for a doc with none of its kind's headings. The pick is kept per kind (savedMode).
-  // null: nothing picked on this visit.
-  const [plainPick, setPlainPick] = useState(null);
+  const [plainPick, setPlainPick] = useState(handoff.current ? handoff.current.plain : null);
+  const [metaRun, metaSt] = useAct();
   const photoRef = useRef(null);
   const ta = useRef(null), layer = useRef(null), under = useRef(null), prose = useRef(null);
-  const place = useRef(mode === 'edit');     // opened to write (a new doc): put the cursor on the first blank
-  const refocus = useRef(-1);                // a checkbox ticked from the keyboard gets focus back after the redraw
+  const place = useRef(mode === 'edit' || !!(handoff.current && handoff.current.focusWriter));
+  const refocus = useRef(-1);
   const here = usePresence(room);
   const typingCmt = useTyping('cmt:' + id);
-  // Photos and files: the button, drops anywhere on the page, and pictures pasted into the editor all
-  // go through one queue. A picture dropped or pasted while writing also goes into the text at the cursor.
   const up = useUploads(id);
   const docNow = useRef(id); docNow.current = id;
+
+  // Apply any extra edits typed while #/new was promoting to a live Yjs room.
+  const handoffApplied = useRef(false);
+  useEffect(() => {
+    if (!synced || !body || !handoff.current || handoffApplied.current) return;
+    handoffApplied.current = true;
+    const h = handoff.current;
+    if (h.extraBody && body.toString() !== h.extraBody) {
+      const diff = S.change(body.toString(), h.extraBody);
+      body.doc.transact(() => {
+        if (diff.del) body.delete(diff.at, diff.del);
+        if (diff.ins) body.insert(diff.at, diff.ins);
+      });
+    }
+    if (h.pendingFiles && h.pendingFiles.length) {
+      up.add(h.pendingFiles, (f, docId) => { if (isImage(f.type)) insertPhoto(f, docId); });
+    }
+  }, [synced, body]);
+
   const insertPhoto = (f, doc = id) => {
     if (!plain && photoRef.current) { photoRef.current(f, doc); return; }
-    const t = ta.current; if (!t || doc !== docNow.current) return;     // the page moved on to another doc
-    // After the line the cursor is on, so a picture never splits a line (or another picture's link).
+    const t = ta.current; if (!t || doc !== docNow.current) return;
     const nl = t.value.indexOf('\n', t.selectionEnd), at = nl < 0 ? t.value.length : nl + 1, before = t.value.slice(0, at), lead = !before || before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
     const text = `${lead}![${(f.caption || f.name.replace(/\.[^.]+$/, '')).replace(/[[\]]/g, '')}](attachment:${f.id})\n`;
-    // Typed in (undo works) only while the person is in the editor; otherwise set straight into the
-    // text, so a finished upload never pulls the cursor out of the comment box or a caption.
     if (document.activeElement === t) put(t, at, at, text);
     else { const s0 = t.selectionStart, s1 = t.selectionEnd; t.setRangeText(text, at, at, 'preserve'); t.dispatchEvent(new Event('input', { bubbles: true })); if (s0 >= at) t.setSelectionRange(s0 + text.length, s1 + text.length); }
   };
@@ -685,38 +963,29 @@ export function DocPage({ id, mode }) {
   const dragging = useDrop((list) => up.add(list, editing ? (f, doc) => { if (isImage(f.type)) insertPhoto(f, doc); } : undefined));
   const onPaste = (e) => {
     const cb = e.clipboardData; if (!cb) return;
-    // Copying cells from Excel or text from Word also puts a picture of them on the clipboard: paste the text.
     if ([...cb.types].some((t) => t === 'text/plain' || t === 'text/html')) return;
     const list = [...cb.files].filter(isPic);
     if (!list.length) return;
     e.preventDefault();
     up.add(list.map((f, i) => (f.name && f.name !== 'image.png' ? f : new File([f], `Pasted picture ${new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}${i ? ' ' + (i + 1) : ''}.png`, { type: f.type }))), (f, doc) => { if (isImage(f.type)) insertPhoto(f, doc); });
   };
-  useEditingMark('doc:' + id, editing && !!d);   // so Here now says what this person is editing
-  // A link to this doc's edit page (or another doc) while this page is open starts that mode, since
-  // the page stays mounted between routes.
+  useEditingMark('doc:' + id, editing && !!d);
   const first = useRef(true);
   useEffect(() => {
     if (first.current) { first.current = false; return; }
     setEditing(mode === 'edit'); setPane('write'); setRefused(''); setMore(false); setPlainPick(null); place.current = mode === 'edit';
   }, [id, mode]);
-  // Show the loading blocks only before the doc's first sync. A dropped connection later keeps the
-  // editor (and what is typed into it) in place; the edits go out when the connection is back.
+
   const everSynced = useRef(false); if (synced) everSynced.current = true;
   const loaded = synced || everSynced.current;
-  // Which editor Edit opens, decided once per doc from its synced text, so deleting headings while
-  // writing doesn't swap the editor out from under the cursor.
   const autoPlain = useRef({ id: null, v: null });
   if (autoPlain.current.id !== id) autoPlain.current = { id, v: null };
   if (autoPlain.current.v === null && synced && body && d) autoPlain.current.v = !isTemplated(d.kind, body.toString());
   const saved = d && hasSections(d.kind) ? savedMode(d.kind) : null;
   const plain = !d || !hasSections(d.kind) || (plainPick !== null ? plainPick : saved ? saved === 'plain' : autoPlain.current.v !== false);
-  const pickMode = (p) => { setPlainPick(p); saveMode(d.kind, p ? 'plain' : 'sections'); };
-  // What the sheet shows: the loading blocks, the editor, or the doc to read. Whatever shows first is
-  // drawn as is; anything that replaces it later (the doc after loading, Edit, Done) fades in.
+  const pickMode = (p) => { setPlainPick(p); saveMode(d.kind, p ? 'plain' : 'canvas'); };
+
   const view = !loaded ? 'load' : editing ? 'edit' : 'read';
-  // A doc whose room is already open and synced (a return visit) still draws the loading blocks for one
-  // frame, so a swap away from loading blocks that showed under 50ms counts as drawn as is: no fade.
   const loadAt = useRef(view === 'load' ? performance.now() : 0);
   const firstView = useRef(view), swapped = useRef(false);
   if (view !== firstView.current && !swapped.current) {
@@ -729,29 +998,32 @@ export function DocPage({ id, mode }) {
   useEffect(() => {
     if (!place.current || !loaded || !editing || !ta.current || !body) return;
     place.current = false;
+    const h = handoff.current;
+    if (h && h.plainSel) {
+      const [a, b] = h.plainSel, len = ta.current.value.length;
+      ta.current.focus({ preventScroll: true });
+      ta.current.setSelectionRange(Math.min(a, len), Math.min(b, len));
+      h.plainSel = null;
+      return;
+    }
     const at = firstBlank(ta.current.value);
     ta.current.focus({ preventScroll: true }); ta.current.setSelectionRange(at, at);
   }, [loaded, editing, body, plain]);
-  // The relay refused a change (the doc is at its size cap): say so in the doc, since the text was not saved.
   useEffect(() => { if (!room) return undefined; return room.provider.on((w) => { if (w === 'refused') setRefused(room.provider.refused); }); }, [room]);
-  // Live carets: send this person's caret and draw everyone else's while the editor is open.
   useEffect(() => {
     if (!ta.current || !layer.current || !body || !editing || !room) return undefined;
     const stopShare = shareCaret(ta.current, body, room.provider.awareness);
     const stopDraw = drawCarets(ta.current, layer.current, body, room.provider, app.me.name);
     return () => { stopShare(); stopDraw(); };
   }, [body, editing, loaded, room, plain]);
-  // Markdown marks in gray under the editor's text (carets.js, drawMarks).
   useEffect(() => {
     if (!ta.current || !under.current || !body || !editing) return undefined;
     const m = drawMarks(ta.current, under.current);
-    const onText = () => queueMicrotask(m.redraw);     // after bindText has put others' edits in the box
+    const onText = () => queueMicrotask(m.redraw);
     body.observe(onText);
     return () => { body.unobserve(onText); m.stop(); };
   }, [body, editing, loaded, pane, plain]);
   useEffect(() => { if (room) setAware(room.provider.awareness, { editing }); }, [room, editing]);
-  // A page restored from the back-forward cache had its presence cleared when it was hidden (Provider,
-  // on pagehide): say again whether this person is editing, so their caret shows to the others.
   useEffect(() => {
     if (!room) return undefined;
     const f = (e) => { if (e.persisted) setAware(room.provider.awareness, { editing }); };
@@ -759,18 +1031,16 @@ export function DocPage({ id, mode }) {
   }, [room, editing]);
   useEffect(() => () => { if (room) room.provider.awareness.setLocalState(null); }, [room]);
   useEffect(() => { if (synced && body && !body.toString().trim() && !editing) setEditing(true); }, [synced]);
+
   const html = useMemo(() => (body ? mdBlock(body.toString(), mentionables(app), app.myName) : ''), [bv, body]);
   const readHtml = useMemo(() => splitEmpty(html), [html]);
   const preview = useRef(null);
   useEffect(() => { fillImages(prose.current, app, id); fillImages(preview.current, app, id); });
-  // Checklists in the doc can be ticked while reading: each box flips its [ ] or [x] in the shared text.
-  // When the boxes and the markdown don't line up one to one (unusual markdown), they stay read-only.
-  const wasTicked = useRef(null);     // which boxes were ticked at the last draw, to show the check landing on new ones
+
+  const wasTicked = useRef(null);
   useEffect(() => {
     const el = prose.current; if (!el || !body) { wasTicked.current = null; return; }
     const boxes = [...el.querySelectorAll('input[type=checkbox]')];
-    // The text is redrawn on every change, so a box ticked here or by someone else is a new element:
-    // mark the ones that just went from empty to ticked so their check scales in (docs.css .ticked).
     const was = wasTicked.current, now = boxes.map((b) => b.checked);
     if (was && was.length === now.length) now.forEach((c, i) => { if (c && !was[i]) boxes[i].classList.add('ticked'); });
     wasTicked.current = now;
@@ -792,45 +1062,64 @@ export function DocPage({ id, mode }) {
     if (document.activeElement === box) refocus.current = n;
     body.doc.transact(() => { body.delete(at, 1); body.insert(at, src[at] === ' ' ? 'x' : ' '); });
   };
+
   const list = comments ? comments.toArray().filter((c) => c && c.author && typeof c.text === 'string') : [];
   const arrived = useArrived(list.map((c) => c.id), cSynced);
-  // The comment list fades in only if its loading rows showed first for more than a frame (50ms).
   const cmtWait = !cSynced && !list.length, cmtSkelAt = useRef(0), cmtFade = useRef(false), cmtDone = useRef(false);
   if (cmtWait && !cmtSkelAt.current) cmtSkelAt.current = performance.now();
   if (!cmtWait && cmtSkelAt.current && !cmtDone.current) { cmtDone.current = true; cmtFade.current = performance.now() - cmtSkelAt.current >= 50; }
   const commenting = liveWith(app, 'typing', 'cmt:' + id);
   if (!d) return <main class="page" id="main" tabindex="-1"><Empty title="This doc doesn't exist.">The link may point at a doc in another project. <a href={href('notes')}>See all notes</a></Empty></main>;
+
   const editors = here.filter((p) => p.editing);
   const offline = room && room.provider.status !== 'live';
-  const back = d.kind === 'decision' ? 'decisions' : 'notes';     // a decision goes back to Notes on the Decisions tab
+  const back = d.kind === 'decision' ? 'decisions' : 'notes';
   const done = () => {
     setEditing(false); setRefused('');
-    // Done goes away with the toolbar; keep keyboard focus on the Edit button that takes its place.
     requestAnimationFrame(() => { const b = document.querySelector('.sheet-acts .btn'); if (b) b.focus({ preventScroll: true }); });
-    if (mode === 'edit') location.replace(href('doc/' + id));   // the address (and a reload) shows the doc to read
+    if (mode === 'edit') location.replace(href('doc/' + id));
   };
-  const startEdit = () => { setEditing(true); setRefused(''); requestAnimationFrame(() => ta.current && ta.current.focus({ preventScroll: true })); };
+  const startEdit = () => {
+    place.current = true;
+    setEditing(true); setRefused('');
+    requestAnimationFrame(() => { if (ta.current) ta.current.focus({ preventScroll: true }); });
+  };
+  const focusBody = () => {
+    if (ta.current) ta.current.focus();
+    else { const el = document.querySelector('.cv-write-input'); if (el) el.focus(); }
+  };
+  const updateInlineMeta = (patch) => metaRun(() => app.api.op({ op: 'doc_update', id: d.id, ...patch }), 'Saved');
   const who = editors.length ? <Presence list={editors} verb="editing" /> : <Presence list={here} verb="reading" />;
   const keyName = (k) => (MAC ? '⌘' : 'Ctrl+') + k;
   const pub = pubState(d);
   const canPublish = !pub && ((d.kind === 'decision' && d.status === 'decided') || (d.kind === 'test' && (d.status === 'pass' || d.status === 'fail')));
   const openPublish = () => { setMore(true); requestAnimationFrame(() => { const h = document.getElementById('pub-h'); if (h) h.scrollIntoView({ block: 'nearest' }); }); };
+
   return (
     <main class={'page doc-page' + (editing ? ' editing' : '')} id="main" tabindex="-1">
-      <nav class="crumbs" aria-label="Breadcrumb"><a href={href(back)}>Notes</a>{d.teams.length === 1 && <> / <a href={href('team/' + d.teams[0] + '/notes')}>{team(app, d.teams[0]).name}</a></>}</nav>
-      <article class="sheet" aria-labelledby="doc-title">
+      <nav class="crumbs stage-1" aria-label="Breadcrumb"><a href={href(back)}>Notes</a>{d.teams.length === 1 && <> / <a href={href('team/' + d.teams[0] + '/notes')}>{team(app, d.teams[0]).name}</a></>}</nav>
+      <article class="sheet stage-2" aria-labelledby="doc-title">
         <header class="sheet-head">
-          <div class="sheet-top">
-            <p class="sheet-kind">{KIND_ICON[d.kind] || KIND_ICON.doc}{app.project.kinds[d.kind]}{d.date ? `, ${dateLabel(d.date)}` : ''}</p>
-            {!editing && <div class="sheet-acts">{who}<button type="button" class="btn" onClick={startEdit}>{ICON.edit}Edit</button></div>}
-          </div>
-          {editing ? <TitleField d={d} onDone={() => ta.current && ta.current.focus()} /> : <h1 id="doc-title">{d.title}</h1>}
+          {editing ? (
+            <div class="canvas-meta-ribbon">
+              <span class="sheet-kind static-kind">{app.project.kinds[d.kind]}</span>
+              <TeamsPill value={d.teams || []} busy={metaSt.s === 'busy'} onChange={(teams) => updateInlineMeta({ teams })} />
+              <DatePill value={d.date} busy={metaSt.s === 'busy'} onChange={(date) => updateInlineMeta({ date })} />
+              <ActNote st={metaSt} />
+            </div>
+          ) : (
+            <div class="sheet-top">
+              <p class="sheet-kind">{app.project.kinds[d.kind]}{d.date ? `, ${dateLabel(d.date)}` : ''}</p>
+              <div class="sheet-acts">{who}<button type="button" class="btn" onClick={startEdit}>Edit</button></div>
+            </div>
+          )}
+          {editing ? <TitleField d={d} onDone={focusBody} /> : <h1 id="doc-title" style={{ viewTransitionName: 'doc-title-' + d.id }}>{d.title}</h1>}
           <div class="sheet-meta">
-            <TeamTags ids={d.teams} link none={d.source ? 'No team yet' : undefined} />
+            {!editing && <TeamTags ids={d.teams} link none={d.source ? 'No team yet' : undefined} />}
             <span>{editedLine(d)}</span>
             {d.archived && <Lockup state="archived">Archived</Lockup>}
             <button type="button" class="btn text sm more-btn" aria-expanded={more} aria-controls="doc-details" onClick={() => setMore(!more)}>
-              Details<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 8l4.5 4.5L14.5 8" /></svg>
+              Details{ICON.down}
             </button>
           </div>
           {more && <DocDetails d={d} onEdit={() => setDetails(true)} />}
@@ -840,23 +1129,30 @@ export function DocPage({ id, mode }) {
             {pub ? <Lockup state={pub[0]}>{pub[1]}</Lockup> : canPublish && <button type="button" class="btn text sm" onClick={openPublish}>Publish to the repo</button>}
           </div>}
         </header>
+
         {editing && <div class="doc-toolbar">
-          {who}
-          {offline ? <span class="sync-note" role="status">Offline. Your edits stay in this tab and go out when the connection is back.</span>
-            : <span class="save-note">Saves as you type</span>}
-          <span class="spacer" />
-          {hasSections(d.kind) && <span class="sx-modes" role="group" aria-label="How to edit"><button type="button" aria-pressed={!plain} onClick={() => pickMode(false)}>Sections</button><button type="button" aria-pressed={plain} onClick={() => pickMode(true)}>Plain text</button></span>}
+          <div class="doc-toolbar-row">
+            {who}
+            {offline ? <span class="sync-note" role="status">Offline. Edits stay in this tab.</span>
+              : <span class="save-note"><span class="save-dot" aria-hidden="true" /><span class="save-long">Saves as you type</span><span class="save-short" aria-hidden="true">Saved</span></span>}
+            <span class="spacer" />
+            {hasSections(d.kind) && <button type="button" class="btn text sm sx-mode-btn" onClick={() => pickMode(!plain)}>{plain ? 'Canvas' : 'Plain text'}</button>}
+            <button type="button" class="btn primary doc-done" onClick={done}>Done</button>
+          </div>
           {plain && <span class="fmt" role="toolbar" aria-label="Formatting">
             {FORMATS.map(([k, label, key]) => <button key={k} type="button" class="icon-btn" title={key ? `${label} (${keyName(key)})` : label} aria-label={label} aria-keyshortcuts={key ? (MAC ? 'Meta+' : 'Control+') + key : undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => { if (pane !== 'write') setPane('write'); requestAnimationFrame(() => ta.current && format(ta.current, k)); }}>{ICON[k]}</button>)}
           </span>}
-          <button type="button" class={'btn' + (plain ? ' primary' : '')} onClick={done}>Done</button>
         </div>}
+
         {refused && <p class="act-error doc-refused" role="alert">{refused}</p>}
         {!loaded ? <div key="load" class="doc-loading" aria-busy="true"><p class="sr-only">Loading the doc</p><Skel w="90%" h={14} /><Skel w="78%" h={14} /><Skel w="64%" h={14} /></div>
-          : editing && !plain ? <div key="sections" class={'sx-wrap' + swapIn}><SectionEditor d={d} body={body} room={room} here={here} up={up} photoRef={photoRef} placeRef={place} /></div>
+          : editing && !plain ? <div key="sections" class={'sx-wrap' + swapIn}>
+              <NoteCanvas d={d} body={body} room={room} here={here} up={up} photoRef={photoRef} placeRef={place}
+                initialWriterText={handoff.current ? handoff.current.writerText : ''}
+                initialWriterSel={handoff.current ? handoff.current.writerSel : null} />
+            </div>
           : editing ? (
             <div key="edit" class={'split show-' + pane + swapIn}>
-              {hasSections(d.kind) && <p class="hint plain-hint">This is the markdown everyone saves, and what the Discord bot and agents read. Headings start with ##, items with -, and checkboxes with - [ ].</p>}
               <div class="split-tabs"><Options name="pane" label="Show" value={pane} onChange={setPane} options={[['write', 'Write'], ['preview', 'Preview']]} /></div>
               <div class="pane-write">
                 <p class="pane-label" aria-hidden="true">Write</p>
@@ -880,7 +1176,7 @@ export function DocPage({ id, mode }) {
         {loaded && <Attachments d={d} files={fileList ? fileList.toArray().filter((f) => f && f.id) : []} up={up} ready={cSynced} onInsert={editing ? insertPhoto : undefined} />}
       </article>
       {dragging && <div class="drop-target" aria-hidden="true"><p><b>Drop to add to {d.title}</b><span>{editing ? 'Photos also go into the text where your cursor is.' : 'Photos and files show under the note.'}</span></p></div>}
-      <section class="discussion" aria-labelledby="disc-h">
+      <section class="discussion stage-3" aria-labelledby="disc-h">
         <h2 id="disc-h">{list.length ? plural(list.length, 'comment') : 'Comments'}</h2>
         {!cSynced && !list.length ? <SkelRows n={2} label="Loading comments" /> : list.length > 0 && (
           <ol class={'thread' + (cmtFade.current ? ' fade-in' : '')}>{list.map((c) => (
@@ -889,7 +1185,7 @@ export function DocPage({ id, mode }) {
           ))}</ol>
         )}
         <TypingLine list={commenting} />
-        <Composer placeholder="Add a comment. Type @ and a name to tell them." label="Comment" submitLabel="Comment" onTyping={typingCmt} onSend={(text) => app.api.op({ op: 'doc_comment', id, text })} />
+        <Composer placeholder="Add a comment" label="Comment" submitLabel="Comment" onTyping={typingCmt} onSend={(text) => app.api.op({ op: 'doc_comment', id, text })} />
       </section>
       <DetailsDialog d={d} open={details} onClose={() => setDetails(false)} />
     </main>

@@ -1,0 +1,35 @@
+# systemd unit for the chat bridge's listener (README.md). Install as
+# /etc/systemd/system/discord-listener.service.
+[Unit]
+Description=Discord listener for the deck-relay chat bridge
+Wants=network-online.target
+After=network-online.target
+# No start limit: start-up failures (a network or metadata blip) keep being retried every 10 seconds.
+# Exit 78 (below) is the only permanent stop.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=discord-listener
+Group=discord-listener
+WorkingDirectory=/opt/discord-listener
+ExecStart=/usr/local/bin/node /opt/discord-listener/start.mjs
+Restart=on-failure
+RestartSec=10
+# Exit 78: Discord or the relay turned the listener down for good (a bad token, disallowed intents, or a
+# wrong bridge key). Restarting can't fix that, so systemd leaves it failed and `systemctl status` says why.
+RestartPreventExitStatus=78
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=true
+MemoryMax=200M
+
+[Install]
+WantedBy=multi-user.target

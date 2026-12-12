@@ -7,8 +7,7 @@
 // becomes ytext.delete(at, del) + ytext.insert(at, ins) in one transaction. Nothing is ever
 // re-serialized, so text the editor doesn't understand is never touched.
 //
-// From the design pass (scratchpad editor/sectiondoc.mjs, DESIGN.md), unchanged apart from the helpers
-// at the end; test-editor.mjs runs its tests and its Yjs race tests against the intake's rules.
+// test-editor.mjs runs its tests and its Yjs race tests against the intake's rules.
 //
 // Adding an item goes on a new line just above the section's empty "- " (or "- [ ] "), never into it:
 // the Discord intake fills that empty item in place, and two inserts at one index glue into one line.

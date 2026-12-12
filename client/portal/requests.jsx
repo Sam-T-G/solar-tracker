@@ -78,10 +78,37 @@ function Route({ q, big }) {
 // "Needed by Dec 9", with how far off it is: "in 4 days", "tomorrow", "today", "3 days late".
 function due(q) {
   if (!q.due) return null;
-  const d = daysUntil(q.due);
+  const ymd = String(q.due).slice(0, 10);
+  const d = daysUntil(ymd);
   if (d === null) return null;
   const when = d < -1 ? `${-d} days late` : d === -1 ? '1 day late' : d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`;
-  return { date: dateLabel(q.due), when, late: d < 0 && q.status !== 'resolved', soon: d >= 0 && d <= 2 && q.status !== 'resolved', d };
+  return { date: dateLabel(ymd), when, late: d < 0 && q.status !== 'resolved', soon: d >= 0 && d <= 2 && q.status !== 'resolved', d };
+}
+
+// Request lifecycle stepper: Asked -> Taken -> Resolved.
+const STEP_IDX = { open: 0, claimed: 1, resolved: 2 };
+const STEPS = ['Asked', 'Taken', 'Resolved'];
+
+function RequestStepper({ status, moved }) {
+  const step = STEP_IDX[status] ?? 0;
+  const scale = step === 0 ? 0 : step === 1 ? 0.5 : 1;
+  return (
+    <ol class={'req-stepper st-' + status} aria-label={`Request progress: ${STEPS[step]}`}>
+      <span class="req-step-track" aria-hidden="true">
+        <span class="req-step-fill" style={{ transform: `scaleX(${scale})` }} />
+      </span>
+      {STEPS.map((label, i) => {
+        const done = i < step || (i === 2 && step === 2);
+        const cur = i === step && step < 2;
+        return (
+          <li key={label} class={'req-step' + (done ? ' done' : cur ? ' now' : '') + (moved && i === step ? ' popped' : '')} aria-current={i === step ? 'step' : undefined}>
+            <span class="req-step-dot" aria-hidden="true">{done ? ICON.check : null}</span>
+            <span class="req-step-lbl">{label}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
 }
 
 // Most urgent first: late, then the nearest date, then the rest by latest change.
@@ -126,11 +153,24 @@ function RequestRow({ q, arrived, mine, onResolve, unclaimedGroup }) {
         <Lockup state={glyph}><span class="sr-only">{word}</span></Lockup>
         <span class="row-main">
           <b>{q.title}</b>
-          <small class="req-line"><Route q={q} />{!(unclaimedGroup && q.status === 'open') && <Holder q={q} />}<span class="sr-only">, {q.author.name} asked {ago(q.created)}{replies ? `, ${plural(replies, 'reply', 'replies')}` : ''}</span></small>
+          <small class="req-line">
+            <Route q={q} />
+            {!(unclaimedGroup && q.status === 'open') && <Holder q={q} />}
+            <span class="req-meta-dim">{q.author.name}, {ago(q.created)}</span>
+            {replies > 0 && <span class="req-meta-dim">{plural(replies, 'reply', 'replies')}</span>}
+          </small>
         </span>
-        {dd && q.status !== 'resolved' ? <span class="row-side"><small class={'due' + (dd.late ? ' late' : dd.soon ? ' soon' : '')} title={`Needed by ${dd.date}`}>{dd.late ? <Lockup state="blocked">{dd.date}, {dd.when}</Lockup> : <>By {dd.date}{dd.soon ? `, ${dd.when}` : ''}</>}</small></span> : null}
+        {dd ? (
+          <span class="row-side">
+            <small class={'due' + (dd.late ? ' late' : dd.soon ? ' soon' : '')} title={`Needed by ${dd.date}`}>
+              {dd.late ? <Lockup state="blocked">{dd.date}, {dd.when}</Lockup>
+                : q.status === 'resolved' ? `Needed ${dd.date}`
+                : <>By {dd.date}{dd.soon ? `, ${dd.when}` : ''}</>}
+            </small>
+          </span>
+        ) : null}
       </a>
-      {(canTake || mineClaim) && (
+      {(canTake || mineClaim || st.s !== 'idle') && (
         <div class="req-act">
           {canTake && <button type="button" class="btn sm" disabled={st.s === 'busy'} onClick={() => run(() => app.api.op({ op: 'request_claim', id: q.id }), 'You took it')}>I'll take it</button>}
           {mineClaim && <button type="button" class="btn sm" onClick={() => onResolve(q)}>Resolve</button>}
@@ -181,20 +221,22 @@ export function RequestsPage() {
   const open = pick.filter((q) => q.status === 'open').sort(byUrgency), going = pick.filter((q) => q.status === 'claimed').sort(byUrgency);
   return (
     <main class="page req-list-page" id="main" tabindex="-1">
-      <header class="page-head req-list-head"><h1>Requests</h1>
-        <div class="head-side"><PageHere /><button type="button" class="btn primary" onClick={() => setAsking(true)}>{ICON.plus}Ask a team</button></div></header>
-      <div class="filters req-filters">
-        <Options name="rv" label="Which requests" value={view} onChange={setView} options={[['for', 'For your teams', 'For us', n('for')], ['from', 'From your teams', 'From us', n('from')], ['all', 'All open', 'All', n('all')], ['resolved', 'Resolved', 'Resolved', null]]
+      <header class="page-head req-list-head stage-1"><h1>Requests</h1>
+        <div class="head-side"><PageHere /><button type="button" class="btn primary" onClick={() => setAsking(true)}>Ask a team</button></div></header>
+      <div class="filters req-filters stage-1">
+        <Options name="rv" label="Which requests" value={view} onChange={setView} options={[['for', 'For your teams', 'For us', n('for') || null], ['from', 'From your teams', 'From us', n('from') || null], ['all', 'All open', 'All', n('all') || null], ['resolved', 'Resolved', 'Resolved', null]]
           .map(([k, long, short, c]) => [k, <><span class="tab-long">{long}</span><span class="tab-short" aria-hidden="true">{short}</span>{c !== null && <span class="opt-n">{c}</span>}</>])} />
       </div>
-      {!pick.length ? (
-        <Empty title={view === 'resolved' ? 'Nothing is resolved yet.' : view === 'for' ? 'Nothing open for your teams.' : view === 'from' ? 'Your teams have no open requests.' : 'No open requests.'}>
-          {!mine.length && (view === 'for' || view === 'from') ? <>Pick your teams on <a href={href('me')}>your profile</a> to see their requests.</> : null}</Empty>
-      ) : view === 'resolved' ? <RequestList list={pick.sort((a, b) => b.updated.localeCompare(a.updated))} />
-        : <>
-          <RequestGroup id="rq-open" title="Nobody has taken these" list={open} unclaimed />
-          <RequestGroup id="rq-going" title="In progress" list={going} />
-        </>}
+      <div class="stage-2">
+        {!pick.length ? (
+          <Empty title={view === 'resolved' ? 'Nothing is resolved yet.' : view === 'for' ? 'Nothing open for your teams.' : view === 'from' ? 'Your teams have no open requests.' : 'No open requests.'}>
+            {!mine.length && (view === 'for' || view === 'from') ? <>Pick your teams on <a href={href('me')}>your profile</a> to see their requests.</> : null}</Empty>
+        ) : view === 'resolved' ? <RequestList list={pick.sort((a, b) => b.updated.localeCompare(a.updated))} />
+          : <>
+            <RequestGroup id="rq-open" title="Nobody has taken these" list={open} unclaimed />
+            <RequestGroup id="rq-going" title="In progress" list={going} />
+          </>}
+      </div>
       <NewRequestDialog open={asking} onClose={() => setAsking(false)} />
     </main>
   );
@@ -211,7 +253,7 @@ function ResolveDialog({ q, open, onClose }) {
       <form class="form" onSubmit={save}>
         <p class="resolve-what"><b>{q.title}</b><br /><Route q={q} /></p>
         <label class="field"><span>What did you do?</span><textarea rows={3} value={note} onInput={(e) => setNote(e.currentTarget.value)} required maxLength={4000} placeholder="The shaft is 5 mm with a D cut, from the motor datasheet." /></label>
-        <label class="field"><span>Link (optional)</span><input type="url" value={link} onInput={(e) => setLink(e.currentTarget.value)} placeholder="https://github.com/… a commit, an issue, or a doc" /></label>
+        <label class="field"><span>Link (optional)</span><input type="url" value={link} onInput={(e) => setLink(e.currentTarget.value)} placeholder="https://github.com/... (commit, issue, or doc)" /></label>
         <p class="hint">{q.author.key === app.me.key ? 'It moves to Resolved for everyone.' : `${q.author.name} gets your answer in their inbox.`}</p>
         <div class="form-actions"><button type="button" class="btn text" onClick={onClose}>Cancel</button><button type="submit" class="btn primary" disabled={st.s === 'busy' || !note.trim()}>Resolve</button></div>
         <ActNote st={st} />
@@ -228,6 +270,7 @@ export function RequestPage({ id }) {
   const typing = useTyping('req:' + id), replying = liveWith(app, 'typing', 'req:' + id);
   const arrived = useArrived(((q && q.replies) || []).map((r) => r.id));
   // Who has it, and the answer, fade in when they change on this page (someone takes it or resolves it).
+  const statusMoved = useMoved(q ? q.status : '');
   const holderKey = q && q.status === 'claimed' && q.claim ? q.claim.key + q.claim.at : '';
   const holderMoved = useMoved(holderKey);
   const answerKey = q && q.status === 'resolved' && q.resolved ? q.resolved.at : '';
@@ -235,51 +278,53 @@ export function RequestPage({ id }) {
   if (!q) return <main class="page" id="main" tabindex="-1"><Empty title="This request doesn't exist.">The link may point at a request in another project. <a href={href('requests')}>See all requests</a></Empty></main>;
   const act = (body, done) => run(() => app.api.op({ id, ...body }), done);
   const mineClaim = q.claim && q.claim.key === app.me.key;
-  const [glyph, word] = STATUS[q.status], dd = due(q);
+  const [glyph] = STATUS[q.status], dd = due(q);
   const replies = q.replies || [];
   return (
     <main class="page narrow req-page" id="main" tabindex="-1">
-      <div class="crumbs-row"><nav class="crumbs" aria-label="Breadcrumb"><a href={href('requests')}>Requests</a></nav><PageHere /></div>
-      <header class="req-head">
-        <Route q={q} big />
-        <h1>{q.title}</h1>
-      </header>
-      {q.text && <div class="prose req-text" dangerouslySetInnerHTML={{ __html: mdBlock(q.text, mentionables(app), app.myName) }} />}
-      <dl class={'req-facts st-' + q.status} aria-label="Who has it and when it's needed">
-        {/* Open already says nobody has it, and Resolved says who did it, so only In progress gets a holder. */}
-        {/* One Lockup for every state, so it animates when the state changes in front of someone. */}
-        <div><dt class="sr-only">Status</dt><dd><span class={q.status === 'resolved' && q.resolved ? 'holder' : undefined}><Lockup state={glyph}>{q.status === 'resolved' && q.resolved
-          ? <>Resolved by {q.resolved.key === app.me.key ? 'you' : q.resolved.name}{q.resolved.via === 'agent' ? "'s agent" : ''}, {ago(q.resolved.at)}</>
-          : word}</Lockup></span></dd></div>
-        {q.status === 'claimed' && q.claim && <div key={holderKey} class={holderMoved ? 'fade-in' : undefined}><dt class="sr-only">Who has it</dt><dd><span class="holder"><Avatar name={q.claim.name} via={q.claim.via} size={20} />{mineClaim ? "You're on it" : `${q.claim.name} is on it`}</span></dd></div>}
-        {dd && <div><dt class="sr-only">Needed by</dt><dd><span class={dd.late ? 'late' : ''}>{dd.late ? <Lockup state="blocked">Needed {dd.date}, {dd.when}</Lockup> : `Needed by ${dd.date}, ${dd.when}`}</span></dd></div>}
-        <div><dt class="sr-only">Asked by</dt><dd class="asked">Asked by <Who a={q.author} short />, {ago(q.created)}</dd></div>
-      </dl>
-      {q.status === 'resolved' && q.resolved && (q.resolved.note || q.resolved.link) && (
-        <div key={answerKey} class={'req-answer' + (answerMoved ? ' entered' : '')}>
-          {q.resolved.note && <div class="msg-text" dangerouslySetInnerHTML={{ __html: mdBlock(q.resolved.note, mentionables(app), app.myName) }} />}
-          {q.resolved.link && <p><a href={q.resolved.link} target="_blank" rel="noopener noreferrer">{q.resolved.link}</a></p>}
+      <div class="crumbs-row stage-1"><nav class="crumbs" aria-label="Breadcrumb"><a href={href('requests')}>Requests</a></nav><PageHere /></div>
+      <article class="req-card stage-2">
+        <header class="req-head">
+          <Route q={q} big />
+          <h1>{q.title}</h1>
+        </header>
+        <RequestStepper status={q.status} moved={statusMoved} />
+        {q.text && <div class="prose req-text" dangerouslySetInnerHTML={{ __html: mdBlock(q.text, mentionables(app), app.myName) }} />}
+        <dl class={'req-facts st-' + q.status} aria-label="Who has it and when it's needed">
+          {q.status === 'resolved' && q.resolved && (
+            <div><dt class="sr-only">Status</dt><dd><span class="holder"><Lockup state={glyph}>Resolved by {q.resolved.key === app.me.key ? 'you' : q.resolved.name}{q.resolved.via === 'agent' ? "'s agent" : ''}, {ago(q.resolved.at)}</Lockup></span></dd></div>
+          )}
+          {q.status === 'claimed' && q.claim && <div key={holderKey} class={holderMoved ? 'fade-in' : undefined}><dt class="sr-only">Who has it</dt><dd><span class="holder"><Avatar name={q.claim.name} via={q.claim.via} size={20} />{mineClaim ? "You're on it" : `${q.claim.name} is on it`}</span></dd></div>}
+          {dd && <div><dt class="sr-only">Needed by</dt><dd><span class={dd.late ? 'late' : ''}>{dd.late ? <Lockup state="blocked">Needed {dd.date}, {dd.when}</Lockup> : `Needed by ${dd.date}, ${dd.when}`}</span></dd></div>}
+          <div><dt class="sr-only">Asked by</dt><dd class="asked">Asked by <Who a={q.author} short />, {ago(q.created)}</dd></div>
+        </dl>
+        {q.status === 'resolved' && q.resolved && (q.resolved.note || q.resolved.link) && (
+          <div key={answerKey} class={'req-answer' + (answerMoved ? ' entered' : '')}>
+            <p class="req-answer-label"><Lockup state="done">Resolved answer</Lockup></p>
+            {q.resolved.note && <div class="msg-text" dangerouslySetInnerHTML={{ __html: mdBlock(q.resolved.note, mentionables(app), app.myName) }} />}
+            {q.resolved.link && <p class="req-answer-link"><a href={q.resolved.link} target="_blank" rel="noopener noreferrer">{q.resolved.link}</a></p>}
+          </div>
+        )}
+        {/* One main button for where the request is: take an open one, resolve one you have. */}
+        <div class="req-actions">
+          {q.status === 'open' && <><button type="button" class="btn primary" disabled={st.s === 'busy'} onClick={() => act({ op: 'request_claim' }, 'You took it')}>I'll take it</button><button type="button" class="btn" onClick={() => setResolving(true)}>Resolve</button></>}
+          {q.status === 'claimed' && <>
+            <button type="button" class={'btn' + (mineClaim ? ' primary' : '')} onClick={() => setResolving(true)}>Resolve</button>
+            {mineClaim ? <button type="button" class="btn text" disabled={st.s === 'busy'} onClick={() => act({ op: 'request_claim', release: true }, 'Released')}>Let someone else take it</button>
+              : <button type="button" class="btn text" disabled={st.s === 'busy'} onClick={() => act({ op: 'request_claim' }, 'You took it')}>Take it over</button>}
+          </>}
+          {q.status === 'resolved' && <button type="button" class="btn text sm" disabled={st.s === 'busy'} onClick={() => act({ op: 'request_reopen' }, 'Reopened')}>Reopen it</button>}
+          <ActNote st={st} />
         </div>
-      )}
-      {/* One main button for where the request is: take an open one, resolve one you have. */}
-      <div class="req-actions">
-        {q.status === 'open' && <><button type="button" class="btn primary" disabled={st.s === 'busy'} onClick={() => act({ op: 'request_claim' }, 'You took it')}>I'll take it</button><button type="button" class="btn text" onClick={() => setResolving(true)}>Resolve</button></>}
-        {q.status === 'claimed' && <>
-          <button type="button" class={'btn' + (mineClaim ? ' primary' : '')} onClick={() => setResolving(true)}>Resolve</button>
-          {mineClaim ? <button type="button" class="btn text" disabled={st.s === 'busy'} onClick={() => act({ op: 'request_claim', release: true }, 'Released')}>Let someone else take it</button>
-            : <button type="button" class="btn text" disabled={st.s === 'busy'} onClick={() => act({ op: 'request_claim' }, 'You took it')}>Take it over</button>}
-        </>}
-        {q.status === 'resolved' && <button type="button" class="btn text sm" disabled={st.s === 'busy'} onClick={() => act({ op: 'request_reopen' }, 'Reopened')}>Reopen it</button>}
-        <ActNote st={st} />
-      </div>
-      <section class="req-replies" aria-labelledby="rep-h">
+      </article>
+      <section class="req-replies stage-3" aria-labelledby="rep-h">
         <h2 id="rep-h" class={replies.length ? '' : 'sr-only'}>{replies.length ? plural(replies.length, 'reply', 'replies') : 'Replies'}</h2>
         {replies.length ? <ol class="req-thread">{replies.map((r) => (
           <li key={r.id} class={'reply' + (arrived.has(r.id) ? ' entered' + (r.author.key !== app.me.key ? arrivedClass(r.author) : '') : '')}><Avatar name={r.author.name} via={r.author.via} size={32} /><div><p class="reply-head"><Who a={r.author} short /><time dateTime={r.at} title={new Date(r.at).toLocaleString()}>{ago(r.at)}</time></p>
             <div class="msg-text" dangerouslySetInnerHTML={{ __html: mdBlock(r.text, mentionables(app), app.myName) }} /></div></li>
         ))}</ol> : null}
         <TypingLine list={replying} />
-        <Composer placeholder="Ask a question or post the answer" label="Reply" submitLabel="Reply" onTyping={typing} onSend={(text) => app.api.op({ op: 'request_reply', id, text })} />
+        <Composer placeholder="Write a reply" label="Reply" submitLabel="Reply" onTyping={typing} onSend={(text) => app.api.op({ op: 'request_reply', id, text })} />
       </section>
       <ResolveDialog q={q} open={resolving} onClose={() => setResolving(false)} />
     </main>

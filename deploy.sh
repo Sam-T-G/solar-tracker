@@ -20,8 +20,10 @@ ENVS="^|^ADMINS=$ADMINS|RELAY_URL=https://deck-relay-954308885597.us-west1.run.a
 SECRETS="SESSION_SECRET=review-session-secret:latest"
 # Project portals: people's keys come from their own secret (PORTAL.md). Each Discord piece is mounted only
 # if its secret exists (PORTAL.md "Set up the Discord bot"): the old webhook, the bot token, the channel
-# ids, the key Cloud Scheduler sends to /discord/sync, the Anthropic key that sorts #updates, and the
-# application's OAuth2 client secret for the Connect Discord button.
+# ids, the key Cloud Scheduler sends to /discord/sync, the Anthropic key that sorts #updates, the
+# application's OAuth2 client secret for the Connect Discord button, and the key the chat bridge's
+# listener sends to /discord/events. github-token is a read-only GitHub token so the portal's GitHub panel
+# is not limited to 60 requests an hour on Cloud Run's shared address.
 mount() { if gcloud secrets describe "$2" --project "$PROJECT" >/dev/null 2>&1; then SECRETS="$SECRETS,$1=$2:latest"; fi; }
 mount PORTAL_KEY_SECRET portal-key-secret
 mount DISCORD_WEBHOOK_SOLAR discord-webhook-solar
@@ -30,8 +32,10 @@ mount DISCORD_CHANNELS_SOLAR discord-channels-solar
 mount DISCORD_SYNC_KEY_SOLAR discord-sync-key-solar
 mount ANTHROPIC_API_KEY anthropic-api-key
 mount DISCORD_OAUTH_SECRET_SOLAR discord-oauth-solar
+mount DISCORD_BRIDGE_KEY_SOLAR discord-bridge-key-solar
+mount GITHUB_TOKEN github-token
 ENVFLAG="--update-env-vars=$ENVS --set-secrets=$SECRETS"
-node test.mjs && node test-v2.mjs && node test-portal.mjs  # local checks first
+node test.mjs && node test-v2.mjs && node test-portal.mjs && node test-bridge.mjs && node test-intake.mjs && node test-access.mjs && node listener/test.mjs  # local checks first
 gcloud run deploy deck-relay --project "$PROJECT" --region "$REGION" --source . \
   --allow-unauthenticated $ENVFLAG \
   --max-instances 1 --min-instances 0 \

@@ -2,28 +2,27 @@
 // A project's page sets window.PORTAL = { relay, project } and loads this bundle from the relay.
 import { render } from 'preact';
 import { useEffect, useMemo, useRef, useState, useErrorBoundary } from 'preact/hooks';
-// Styles: base (tokens, controls, shell), one file per area so each area's rules sit together, then
-// motion last: its keyframes, entry classes, and the one reduced-motion block have to beat any
-// same-specificity rule in an area file.
 import BASE from './css/base.css';
 import HOME from './css/home.css';
 import TEAM from './css/team.css';
 import DOCS from './css/docs.css';
 import FILES from './css/files.css';
 import ACTIVITY from './css/activity.css';
-import SECTIONS from './css/sections.css';
+import CANVAS from './css/canvas.css';
 import MOTION from './css/motion.css';
-const CSS = [BASE, HOME, TEAM, DOCS, FILES, ACTIVITY, SECTIONS, MOTION].join('\n');
+const CSS = [BASE, HOME, TEAM, DOCS, FILES, ACTIVITY, CANVAS, MOTION].join('\n');
 import { Api, Rooms, signIn, loadSession, clearSession } from './net.js';
 import { Ctx, useRoute, href, go, setAware, editingNow, markNav, scrollTarget, useRose, useLate, settled, presenceEarly } from './state.jsx';
 import { panelLayout } from './glyph.js';
 import { Avatar, Mark, TeamGlyph, TeamPicker, Skel, ICON, team, useAct, ActNote, Faces, saying, Lockup, assignColors, BusyLabel } from './ui.jsx';
 import { sunAt, sunDay, compass } from './sky.js';
+import { sunDotOffset } from './sun.jsx';
+import { applySkyTint, pushRecent } from './motion.js';
 import { Home } from './home.jsx';
 import { clearFiles } from './files.jsx';
 import { ChatPage } from './chat.jsx';
 import { TeamPage } from './team.jsx';
-import { DocsPage, DocPage, DecisionsPage } from './docs.jsx';
+import { DocsPage, DocPage, DecisionsPage, NewDocPage } from './docs.jsx';
 import { RequestsPage, RequestPage } from './requests.jsx';
 import { InboxPage, MePage } from './misc.jsx';
 import { Find } from './find.jsx';
@@ -31,17 +30,14 @@ import { ActivityPage } from './activity.jsx';
 import { monthIn, todayIn, applyTheme } from './util.js';
 
 const cfg = window.PORTAL || {};
-// The relay can be pointed elsewhere only on a local copy, so a link can never send a session to another server.
 const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const RELAY = ((local && new URLSearchParams(location.search).get('relay')) || cfg.relay || 'https://deck-relay-954308885597.us-west1.run.app').replace(/\/$/, '');
 const PROJECT = cfg.project || 'solar';
 const TITLE = cfg.title || 'Project portal';
 
 applyTheme();
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme());
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme(); applySkyTint(); });
 
-// What a signed-out visitor sees about a project before the server will say anything. The page can set
-// window.PORTAL.about; the Solar Tracker's is built in. Team colors match lib/projects.mjs.
 const ABOUT = {
   solar: {
     lede: "The club's three teams building the Arduino solar tracker post their progress here, send each other requests, record decisions and test results, and chat.",
@@ -54,17 +50,17 @@ const ABOUT = {
   },
 };
 const about = cfg.about || ABOUT[PROJECT] || null;
+if (about && about.place) applySkyTint(about.place);
 
 function Gate({ children, wide, side }) {
   return (
     <main class={'gate' + (wide ? ' wide' : '') + (side ? ' has-side' : '')} id="main" tabindex="-1">
-      <div class="gate-brand"><Mark size={28} /><span>{TITLE}</span></div>
-      <div class="gate-grid"><div class="gate-col">{children}</div>{side && <aside class="gate-side">{side}</aside>}</div>
+      <div class="gate-brand stage-1"><Mark size={28} place={about && about.place} /><span>{TITLE}</span></div>
+      <div class="gate-grid"><div class="gate-col stage-1">{children}</div>{side && <aside class="gate-side stage-2">{side}</aside>}</div>
     </main>
   );
 }
 
-// Where the sun is over the project's site right now, in one line.
 function sunLine(place, tz) {
   if (!place) return '';
   const now = Date.now(), { el, az } = sunAt(now, place.lat, place.lon);
@@ -76,20 +72,31 @@ function sunLine(place, tz) {
 }
 const DIR = { N: 'north', NE: 'northeast', E: 'east', SE: 'southeast', S: 'south', SW: 'southwest', W: 'west', NW: 'northwest' };
 
-// The teams in the tracker's light-sensor layout (glyph.js panelLayout), with the sun where the cells meet.
 function TeamPanel({ teams, place, tz }) {
-  const app = { project: { teams } }, at = panelLayout(teams.length);
+  const app = { project: { teams, place } }, at = panelLayout(teams.length);
   const [, tick] = useState(0);
-  useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 60000); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    const t = setInterval(() => { tick((x) => x + 1); applySkyTint(place); }, 60000);
+    return () => clearInterval(t);
+  }, [place]);
+  const now = Date.now();
+  const sun = place ? sunAt(now, place.lat, place.lon) : null;
+  const up = sun ? sun.el > -0.83 : true;
+  const off = place ? sunDotOffset(place, now) : { dx: 0, dy: 0, up: true };
   return (
     <Ctx.Provider value={app}>
       <div class="gate-panel">
         <ul class="gate-cells" aria-label={`The ${teams.length} teams`}>
           {teams.map((t, i) => <li key={t.id} class={'gate-cell' + (at.cells[i].cut ? ' ' + at.cells[i].cut : '') + (at.cells[i].wide ? ' wide' : '')}><TeamGlyph id={t.id} size={28} /><b>{t.name}</b><span>{t.owns}</span></li>)}
         </ul>
-        {at.sun && <span class="gate-sun" aria-hidden="true" />}
+        {at.sun && <span class={'gate-sun' + (up ? '' : ' night')} style={up ? { transform: `translate(${(off.dx * 2).toFixed(1)}px, ${(off.dy * 2).toFixed(1)}px)` } : undefined} aria-hidden="true" />}
       </div>
-      {place && <p class="gate-sky">{sunLine(place, tz)}</p>}
+      {place && (
+        <p class={'gate-sky' + (up ? '' : ' night')}>
+          <span class="gate-sky-ic">{up ? ICON.sun : ICON.moon}</span>
+          <span>{sunLine(place, tz)}</span>
+        </p>
+      )}
     </Ctx.Provider>
   );
 }
@@ -107,7 +114,7 @@ function SignIn({ onSession, note }) {
       <p class="gate-lede">{(about && about.lede) || "The club's teams post their progress here, send each other requests, record decisions, and chat."}</p>
       <div class="gate-actions">
         <button class="btn primary lg" type="button" onClick={start} disabled={busy} aria-busy={busy}>{GOOGLE}<BusyLabel busy={busy} idle="Sign in with Google" doing="Waiting for Google…" /></button>
-        <p class="gate-note">{busy ? 'Finish signing in with the Google window that opened.' : 'Use the Google account the project admin added to the member list.'}</p>
+        <p class="gate-note">{busy ? 'Finish signing in with the Google window that opened.' : "Use the Google account added to the club's member list."}</p>
       </div>
       {err ? <p class="act-error" role="alert">{err}</p> : note ? <p class="gate-notice" role="status">{note}</p> : null}
     </Gate>
@@ -138,7 +145,22 @@ function Setup({ app, onDone }) {
   );
 }
 
-// The server refused this account for this project, or didn't answer at all.
+function DiscordAsk({ app, ask, onDone }) {
+  const [run, st] = useAct(), busy = st.s === 'busy';
+  const say = (yes) => run(async () => { await app.api.post('/discord/access', { yes }); onDone(); });
+  return (
+    <Gate>
+      <h1>Is this your Discord account?</h1>
+      <p class="gate-lede">{ask.name} on Discord asked for access with this email. Is that your Discord account?</p>
+      <div class="gate-actions gate-inline">
+        <button class="btn primary lg" type="button" disabled={busy} aria-busy={busy} onClick={() => say(true)}>Yes</button>
+        <button class="btn lg" type="button" disabled={busy} onClick={() => say(false)}>No</button>
+        <ActNote st={st} />
+      </div>
+    </Gate>
+  );
+}
+
 function NotMember({ email, onSignOut }) {
   return (
     <Gate><h1>This account isn't on the member list</h1>
@@ -149,8 +171,6 @@ function NotMember({ email, onSignOut }) {
 function Down({ detail, onRetry }) {
   const [busy, setBusy] = useState(false);
   const retry = async () => { setBusy(true); try { await onRetry(); } finally { setBusy(false); } };
-  // Try again on its own every 15 seconds while the tab is in front, so a server that comes back up
-  // lets people in without a click.
   useEffect(() => { const t = setInterval(() => { if (document.visibilityState === 'visible') retry(); }, 15000); return () => clearInterval(t); }, []);
   return (
     <Gate><h1>Can't reach the portal right now</h1>
@@ -159,8 +179,6 @@ function Down({ detail, onRetry }) {
   );
 }
 
-// Where someone is and what they are doing, in words, from the route and fields their browser
-// reports. The name beside it comes from the relay.
 function placeOf(app, p) {
   const [a, b] = (p.route || '').split('/');
   const title = (map, id, none) => (map[id] || {}).title || none;
@@ -175,13 +193,11 @@ function placeOf(app, p) {
   if (a === 'team') return 'in ' + team(app, b).name;
   if (a === 'chat') return 'in ' + (b && b !== 'all' ? team(app, b).name : 'Everyone');
   if (a === 'doc') return (p.route.endsWith('/edit') ? 'editing ' : 'in ') + title(app.ix.docs, b, 'a doc');
+  if (a === 'new') return 'writing a note';
   if (a === 'request') return 'in ' + title(app.ix.requests, b, 'a request');
   return { inbox: 'in their inbox', requests: 'on Requests', decisions: 'on Notes', notes: 'on Notes', me: 'on their profile', activity: 'on Activity' }[a] || 'on Home';
 }
-// Where a Here now link goes: the page that person is on. Their inbox and profile are their own, so
-// those have no link. A doc they are editing opens to read (following someone shouldn't start an
-// editor), and a chat link leaves out the message they jumped to.
-const followable = (route) => !/^(inbox|me)(\/|$)/.test(route || '');
+const followable = (route) => !/^(inbox|me|new)(\/|$)/.test(route || '');
 const followRoute = (route) => { const p = (route || '').split('/'); return (p[0] === 'doc' || p[0] === 'chat' ? p.slice(0, 2) : p).join('/'); };
 
 function Rail({ app, route, open, onClose, onFind }) {
@@ -195,9 +211,8 @@ function Rail({ app, route, open, onClose, onFind }) {
   const here = route.join('/');
   const inboxUp = useRose(inbox), forMeUp = useRose(forMe);
   const is = (r) => (r === '' ? here === '' : here === r || here.startsWith(r + '/') || (r.startsWith('team/') && here.startsWith('chat/' + r.slice(5))));
-  // Plain functions (not components), so the links keep their DOM between updates.
-  const item = ({ to, icon, label, badge, up, fresh, sub, on = is(to) }) => (
-    <li key={to}>
+  const item = ({ to, icon, label, badge, up, fresh, sub, on = is(to), keep }) => (
+    <li key={to} class={keep ? 'nav-keep' : undefined}>
       <a href={href(to)} class={'nav-item' + (on ? ' on' : '') + (fresh ? ' fresh' : '')} aria-current={on ? 'page' : undefined} onClick={onClose}>
         {icon}<span class="nav-label">{label}</span>
         {sub && <span class="sr-only">, {sub}</span>}
@@ -206,7 +221,6 @@ function Rail({ app, route, open, onClose, onFind }) {
       </a>
     </li>
   );
-  // Your own teams first, then the rest after a small gap. Order and the gap say which are yours.
   const teams = app.project.teams, ours = teams.filter((t) => mine.includes(t.id)), rest = teams.filter((t) => !mine.includes(t.id));
   const teamItem = (t) => item({ to: 'team/' + t.id, icon: <TeamGlyph id={t.id} size={20} />, label: t.name, fresh: unread(t.id), sub: mine.includes(t.id) ? 'your team' : '' });
   const agents = Object.values(ix.activity || {});
@@ -221,10 +235,11 @@ function Rail({ app, route, open, onClose, onFind }) {
         {item({ to: '', icon: ICON.home, label: 'Home' })}
         {item({ to: 'inbox', icon: ICON.inbox, label: 'Inbox', badge: inbox, up: inboxUp })}
         {item({ to: 'chat/all', icon: ICON.chat, label: 'Chat', fresh: unread('all') })}
-        {item({ to: 'requests', icon: ICON.request, label: 'Requests', badge: forMe, up: forMeUp })}
-        {item({ to: 'notes', icon: ICON.notes, label: 'Notes', on: is('notes') || is('decisions') })}
+        {item({ to: 'requests', icon: ICON.request, label: 'Requests', badge: forMe, up: forMeUp, on: is('requests') || is('request') })}
+        {item({ to: 'notes', icon: ICON.notes, label: 'Notes', on: is('notes') || is('decisions') || is('doc') || is('new') })}
+        {item({ to: 'activity', icon: ICON.activity, label: 'Activity', keep: true })}
       </ul>
-      <h2 class="sr-only">Teams</h2>
+      <h2 class="nav-head nav-teams-head">Teams</h2>
       <ul class="nav nav-teams">
         {ours.map(teamItem)}
         {ours.length > 0 && rest.length > 0 && <li class="nav-gap" role="presentation" aria-hidden="true" />}
@@ -240,30 +255,21 @@ function Rail({ app, route, open, onClose, onFind }) {
           </div>
         )}
         <p class="conn" role="status">{app.status === 'live' ? '' : <Lockup state="pending">{app.status === 'connecting' ? 'Connecting…' : 'Offline. Trying to reconnect…'}</Lockup>}</p>
-        <a class={'foot-link' + (is('activity') ? ' on' : '')} href={href('activity')} onClick={onClose} aria-current={is('activity') ? 'page' : undefined}>Activity</a>
-        <a class={'me-link' + (is('me') ? ' on' : '')} href={href('me')} onClick={onClose} aria-current={is('me') ? 'page' : undefined}><Avatar name={myName} size={24} /><span><b>{myName}</b><small>Profile</small></span></a>
+        <a class={'me-link' + (is('me') ? ' on' : '')} href={href('me')} onClick={onClose} aria-current={is('me') ? 'page' : undefined} aria-label={`${myName}, profile`}><Avatar name={myName} size={26} /><b>{myName}</b></a>
       </div>
     </nav>
   );
 }
 
-// One person under Here now. A row for someone who arrives after the page has shown fades in; the
-// rows there at first (including anyone there before the index synced), and rows that only change
-// order, don't move.
 function HereRow({ p, where, onClose }) {
   const late = useState(() => !p.early && settled())[0];
   const line = `${p.name} ${where}`;
   const inner = <><Avatar name={p.name} size={20} live /><span><b>{p.name}</b> {where}</span></>;
   return <li class={late ? 'fade-in' : undefined}>{followable(p.route) ? <a href={href(followRoute(p.route))} onClick={onClose} title={`${line}. Go to that page.`}>{inner}</a> : <span class="here-row" title={line}>{inner}</span>}</li>;
 }
-// A count on the rail or the phone bar. Callers key it on the count, so when it goes up (up) the new number
-// pops once; going down or clearing just changes.
 const Badge = ({ n, up }) => <b class={'badge' + (up ? ' popped' : '')} aria-label={`${n} waiting`}>{n}</b>;
-// The new-messages dot pops in when it shows up after the page has shown.
 function Dot() { const late = useLate(); return <span class={'dot' + (late ? ' pop-in' : '')} aria-hidden="true" />; }
 
-// Phones: a bar with the five places people go most. Teams, Here now, and the profile are in the menu,
-// which leaves these five out. Team pages and team channels light up Chat.
 function BottomBar({ app, route, inert }) {
   const { ix, me } = app;
   const seen = ix.seen[me.key] || {};
@@ -284,12 +290,11 @@ function BottomBar({ app, route, inert }) {
       {tab('inbox', ICON.inbox, 'Inbox', inbox)}
       {tab('chat/all', ICON.chat, 'Chat', 0, fresh, ['chat', 'team'])}
       {tab('requests', ICON.request, 'Requests', forMe, false, ['request'])}
-      {tab('notes', ICON.notes, 'Notes', 0, false, ['decisions', 'doc'])}
+      {tab('notes', ICON.notes, 'Notes', 0, false, ['decisions', 'doc', 'new'])}
     </nav>
   );
 }
 
-// One page failing shows a message in its place; the rail and everything else keep working.
 function Safe({ children }) {
   const [error, reset] = useErrorBoundary((e) => console.error(e));
   if (error) return (
@@ -310,15 +315,14 @@ function Page({ route }) {
   if (a === 'request' && b) return <RequestPage id={b} />;
   if (a === 'decisions') return <DecisionsPage />;
   if (a === 'notes') return <DocsPage />;
-  if (a === 'docs') { location.replace(href('notes')); return null; }   // an easy mistake for Notes and docs
+  if (a === 'docs') { location.replace(href('notes')); return null; }
+  if (a === 'new') return <NewDocPage kind={b} />;
   if (a === 'doc' && b) return <DocPage id={b} mode={c} />;
   if (a === 'me') return <MePage />;
   if (a === 'activity') return <ActivityPage person={b} />;
   return <main class="page" id="main" tabindex="-1"><h1>There's no page here</h1><p class="lede">The link may be from an older version of the portal. <a href={href('')}>Go to Home</a></p></main>;
 }
 
-// Back or Forward: scroll to y once the page is tall enough, trying for a moment while it renders.
-// A scroll, wheel, key, or touch from the person stops it. y null means the top.
 let restoring = 0;
 function restoreScroll(y) {
   cancelAnimationFrame(restoring);
@@ -338,12 +342,20 @@ function restoreScroll(y) {
 function Loading({ label }) {
   return (
     <div class="shell loading" aria-busy="true">
-      <div class="rail"><div class="rail-top"><span class="brand"><Mark size={26} /><span>{TITLE}</span></span></div>
-        <div class="nav">{[70, 55, 62, 58, 64].map((w, i) => <div class="nav-item" key={i}><Skel w="20px" h={20} /><Skel w={w + '%'} h={12} /></div>)}</div></div>
+      <div class="rail"><div class="rail-top"><span class="brand"><Mark size={26} place={about && about.place} /><span>{TITLE}</span></span></div>
+        <div class="nav">{[70, 55, 62, 58, 64, 52].map((w, i) => <div class="nav-item" key={i}><Skel w="20px" h={20} /><Skel w={w + '%'} h={12} /></div>)}</div></div>
       <main class="page" id="main" tabindex="-1">
         <p class="loading-note" role="status">{label}</p>
-        <Skel w="38%" h={40} /><div class="sp-16" /><Skel w="64%" h={14} /><div class="sp-8" /><Skel w="52%" h={14} />
-        <div class="sp-48" /><div class="skel-panel">{panelLayout(about ? about.teams.length : 4).cells.map((c, i) => <div key={i} class={c.wide ? 'wide' : ''}><Skel h={150} /></div>)}</div>
+        <Skel w="36%" h={36} /><div class="sp-8" /><Skel w="58%" h={14} />
+        <div class="sp-16" /><div class="row-actions"><Skel w="168px" h={40} /><Skel w="112px" h={40} /></div>
+        <div class="sp-48" />
+        <div class="skel-panel">{panelLayout(about ? about.teams.length : 3).cells.map((c, i) => (
+          <div key={i} class={'skel-card' + (c.wide ? ' wide' : '')}>
+            <div class="skel-card-head"><Skel w="20px" h={20} /><Skel w="36%" h={15} /></div>
+            <Skel w="88%" h={13} /><Skel w="62%" h={13} />
+            <div class="sp-8" /><Skel w="42%" h={11} />
+          </div>
+        ))}</div>
       </main>
     </div>
   );
@@ -354,7 +366,7 @@ function Portal({ session, info, onSignOut }) {
   const api = useMemo(() => new Api(RELAY, PROJECT, session.token), [session.token]);
   const rooms = useMemo(() => new Rooms(RELAY, info.project.club, session.token, onSignOut), [session.token]);
   const [index, setIndex] = useState(null);
-  const [mine, setMine] = useState(null);       // this person's own room: inbox and read markers
+  const [mine, setMine] = useState(null);
   const [version, setVersion] = useState(0);
   const [meSynced, setMeSynced] = useState(false);
   const [, setTick] = useState(0);
@@ -362,16 +374,17 @@ function Portal({ session, info, onSignOut }) {
   const [synced, setSynced] = useState(false);
   const [github, setGithub] = useState({ data: null, error: null });
   const [snack, setSnack] = useState(null);
-  const [live, setLive] = useState([]);       // others in the index's presence: where they are, what they type or edit
+  const [live, setLive] = useState([]);
   const [drawer, setDrawer] = useState(false);
   const [finding, setFinding] = useState(false);
   const [setupDone, setSetupDone] = useState(false);
+  const [askDone, setAskDone] = useState(false);
   const menuBtn = useRef(null);
   const prevVisit = useRef(undefined);
   const snackT = useRef(0);
   const ready = useRef(false);
-  const arrived = useRef(new Map());          // verified name -> the order they first showed up in, for person colors
-  const shown = useRef(false);                // the shell has shown once (motion gating starts here)
+  const arrived = useRef(new Map());
+  const shown = useRef(false);
 
   useEffect(() => {
     const r = rooms.open('p-index'); setIndex(r);
@@ -380,15 +393,11 @@ function Portal({ session, info, onSignOut }) {
     const m = rooms.open('p-me-' + info.me.key); setMine(m);
     m.doc.on('update', bump);
     const offMe = m.provider.on((w) => { if (w === 'synced') { setMeSynced(true); bump(); } });
-    // The clock moves on while the page stays open: the sun, "2 min ago", and the chat month.
-    const clock = setInterval(() => setTick((t) => t + 1), 60000);
+    applySkyTint(info.project.place);
+    const clock = setInterval(() => { setTick((t) => t + 1); applySkyTint(info.project.place); }, 60000);
     const off = r.provider.on((w) => { if (w === 'status') setStatus(r.provider.status); if (w === 'synced') { setSynced(true); bump(); } });
     setStatus(r.provider.status);
     const aw = r.provider.awareness;
-    // Everyone else in the index's presence, named only from what the relay verified (never from the
-    // state a browser sends). Agents stay in the list for pages that show them; Here now lists people.
-    // early: there before the index synced (or resynced after a dropped connection), so Here now and
-    // the faces show them without the arrival motion.
     let last = '';
     const early = presenceEarly(r.provider);
     const readOnline = () => {
@@ -406,19 +415,17 @@ function Portal({ session, info, onSignOut }) {
     aw.on('change', readOnline); const offWho = r.provider.on((w) => { if (w === 'who' || w === 'synced') readOnline(); });
     return () => { r.doc.off('update', bump); m.doc.off('update', bump); off(); offMe(); offWho(); aw.off('change', readOnline); clearInterval(clock); rooms.closeAll(); };
   }, []);
-  // A new page starts at the top; Back or Forward goes to where that page was scrolled (state.jsx
-  // scrollTarget). Focus moves to the page so a screen reader starts there too.
+  useEffect(() => {
+    const [a, b] = route;
+    if ((a === 'doc' || a === 'request' || a === 'team') && b) pushRecent(`${a}/${b}`);
+  }, [route[0], route[1]]);
   useEffect(() => { restoreScroll(scrollTarget()); const m = document.getElementById('main'); if (m && document.activeElement && document.activeElement.closest('.rail, .bottom-bar')) m.focus({ preventScroll: true }); setDrawer(false); }, [route[0], route[1]]);
-  // Tell the room where this person is, so others see it under "Here now" and on the page. Only the
-  // route field changes; typing and editing set elsewhere stay. A page restored from the back-forward
-  // cache had its presence cleared when it was hidden, so it says where it is again.
   useEffect(() => { if (index) setAware(index.provider.awareness, { route: route.join('/') }); }, [index, route.join('/')]);
   useEffect(() => {
     if (!index) return undefined;
     const f = (e) => { if (e.persisted) setAware(index.provider.awareness, { route: location.hash.replace(/^#\/?/, ''), editing: editingNow() }); };
     window.addEventListener('pageshow', f); return () => window.removeEventListener('pageshow', f);
   }, [index]);
-  // Find: "/" when not typing, or Cmd/Ctrl+K anywhere.
   useEffect(() => {
     const onKey = (e) => {
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
@@ -429,17 +436,13 @@ function Portal({ session, info, onSignOut }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [drawer]);
 
-  // The phone menu: focus moves into it when it opens and back to the menu button when it closes.
   const drawerWas = useRef(false);
   useEffect(() => {
     let t = 0;
     if (drawer) { const b = document.querySelector('.rail .rail-close'); if (b) b.focus(); }
-    // A link in the menu moves focus to the new page first (above), so this waits a moment and only
-    // takes focus back when it is still in the closed menu.
     else if (drawerWas.current) t = setTimeout(() => { const a = document.activeElement; if (menuBtn.current && (!a || a === document.body || a.closest('.rail'))) menuBtn.current.focus(); }, 60);
     drawerWas.current = drawer;
     if (!drawer) return () => clearTimeout(t);
-    // Growing the window past phone width closes the menu, so nothing stays inert.
     const mq = matchMedia('(min-width: 1024px)'), f = () => { if (mq.matches) setDrawer(false); };
     mq.addEventListener('change', f); return () => { clearTimeout(t); mq.removeEventListener('change', f); };
   }, [drawer]);
@@ -460,9 +463,6 @@ function Portal({ session, info, onSignOut }) {
     return out;
   }, [index, mine, version]);
 
-  // The relay names people in presence by their sign-in name, and a profile name can differ from it.
-  // Authors in the index carry both that name and the person's key, so this maps a name in presence to
-  // the person (profile names first), for matching faces in member lists.
   const keyByName = useMemo(() => {
     const m = new Map();
     if (!ix) return m;
@@ -474,10 +474,8 @@ function Portal({ session, info, onSignOut }) {
     return m;
   }, [ix]);
 
-  // On a reload (or any first load) the page shows only once the rooms sync, so the scroll is put back again then.
   const up = !!(ix && synced && meSynced);
   useEffect(() => { if (up) restoreScroll(scrollTarget()); }, [up]);
-  // "Since you were last here" uses the visit before this one; this visit is recorded after a few seconds.
   useEffect(() => {
     if (!synced || !meSynced || prevVisit.current !== undefined) return undefined;
     prevVisit.current = (ix.seen[info.me.key] || {}).at || null;
@@ -485,15 +483,12 @@ function Portal({ session, info, onSignOut }) {
     return () => clearTimeout(t);
   }, [synced, meSynced]);
 
-  // For failures that have no button to show them next to (a reaction, a background save).
   const toast = (text, kind = 'error') => { clearTimeout(snackT.current); setSnack({ text, kind }); snackT.current = setTimeout(() => setSnack(null), kind === 'error' ? 9000 : 4000); };
   if (!ix || !synced || !meSynced) return <Loading label={status === 'offline' ? "Can't reach the portal's server yet. Retrying…" : `Loading ${info.project.name}…`} />;
 
   const tz = info.project.timeZone;
   const myName = (ix.people[info.me.key] || {}).name || info.me.name;
-  // People only, one line each, for Here now.
   const online = []; for (const p of live) if (p.via === 'person' && !online.some((o) => o.name === p.name)) online.push(p);
-  // Person colors for this screen: in the order people arrived, so nobody's color changes while they stay.
   for (const p of online) if (!arrived.current.has(p.name)) arrived.current.set(p.name, arrived.current.size);
   assignColors(online.map((p) => p.name).sort((x, y) => arrived.current.get(x) - arrived.current.get(y)));
   const here = (fields) => setAware(index.provider.awareness, fields);
@@ -501,6 +496,7 @@ function Portal({ session, info, onSignOut }) {
     myTeams: (ix.people[info.me.key] || {}).teams || [], find: () => setFinding(true), keyOf: (name) => keyByName.get(name) || null };
   ready.current = !!(ix.people[info.me.key] || setupDone);
   if (!shown.current) { shown.current = true; markNav(); }
+  if (info.me.discordAsk && !askDone) return <Ctx.Provider value={app}><DiscordAsk app={app} ask={info.me.discordAsk} onDone={() => setAskDone(true)} /></Ctx.Provider>;
   if (!ready.current) return <Ctx.Provider value={app}><Setup app={app} onDone={() => setSetupDone(true)} /></Ctx.Provider>;
   return (
     <Ctx.Provider value={app}>
@@ -511,7 +507,6 @@ function Portal({ session, info, onSignOut }) {
           <a class="brand" href={href('')}><Mark size={24} /><span>{info.project.name}</span></a>
           <span class="spacer" />
           {status !== 'live' && <span class="conn" role="status">{status === 'connecting' ? 'Connecting…' : 'Offline'}</span>}
-          {/* Always in the page (hidden when nobody is here), so the first face to arrive pops in. */}
           <button type="button" class="top-here" hidden={!online.length} onClick={() => setDrawer(true)} aria-label={online.length ? `${saying(online, 'here now')}. Open the menu to see where.` : undefined}><Faces list={online} size={24} max={3} />{online.length > 3 && <span>+{online.length - 3}</span>}</button>
           <button class="icon-btn" type="button" onClick={() => setFinding(true)} aria-label="Find">{ICON.search}</button>
         </header>
@@ -529,8 +524,7 @@ function Portal({ session, info, onSignOut }) {
 function App() {
   const [session, setSession] = useState(loadSession());
   const [info, setInfo] = useState(null);
-  const [problem, setProblem] = useState(null);   // a note for the sign-in page, or { notMember } or { down }
-  // Ask the server who this is. A retry keeps the current screen up until the answer comes back.
+  const [problem, setProblem] = useState(null);
   const check = (s) => new Api(RELAY, PROJECT, s.token).get('')
     .then((i) => { setProblem(null); setInfo(i); })
     .catch((e) => {
@@ -549,9 +543,13 @@ function App() {
 }
 
 const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
-if (!document.querySelector('link[data-portal-font]')) {
+const FONT_URL = 'https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400..700;1,400..700&family=JetBrains+Mono:wght@400;500&display=swap';
+const fontLink = document.querySelector('link[data-portal-font]');
+if (fontLink) {
+  if (fontLink.href !== FONT_URL) fontLink.href = FONT_URL;
+} else {
   const l = document.createElement('link'); l.rel = 'stylesheet'; l.dataset.portalFont = '';
-  l.href = 'https://fonts.googleapis.com/css2?family=Overpass:ital,wght@0,400..800;1,400..800&family=Overpass+Mono:wght@400..700&display=swap';
+  l.href = FONT_URL;
   document.head.appendChild(l);
 }
 const root = document.getElementById('portal') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'portal' }));
